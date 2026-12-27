@@ -2191,6 +2191,28 @@ document.addEventListener('keydown', (e) => {
     main.insertAdjacentHTML('afterbegin', '<button type="button" class="ghost" data-sec="">‹ Tous les réglages</button>');
   }
 
+  /* IA partagée : connecté et sans clé personnelle */
+  const ownAI = aiText;
+  aiText = async function (req) {
+    const s = state.settings;
+    if (!session || req.image || s.keys[s.provider]) return ownAI(req);
+    if (Date.now() / 1000 > session.expires_at - 60) {
+      keep(await api('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token }));
+    }
+    const msgs = [];
+    if (req.system) msgs.push({ role: 'system', content: req.system +
+      (req.expectJson ? '\n\nRéponds UNIQUEMENT par un objet JSON valide, sans texte autour, sans balises markdown.' : '') });
+    req.messages.forEach(m => msgs.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
+    const r = await fetch(URL_SB + '/functions/v1/ia', {
+      method: 'POST',
+      headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: msgs })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.text) throw new Error(data.error || data.message || 'IA partagée : erreur ' + r.status);
+    return data.text;
+  };
+
   const original = renderSettings;
   renderSettings = function () {
     original();
