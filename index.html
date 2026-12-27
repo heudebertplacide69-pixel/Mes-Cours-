@@ -369,6 +369,27 @@ body[data-theme="light"] #toast, body[data-theme="sepia"] #toast{background:#111
 ::-webkit-scrollbar{width:6px; height:6px;}
 ::-webkit-scrollbar-thumb{background:var(--border); border-radius:99px;}
 ::-webkit-scrollbar-track{background:transparent;}
+.fab-listen, .fab-add{position:fixed; right:12px; bottom:calc(76px + env(safe-area-inset-bottom, 0px)); z-index:20; border:none;
+  border-radius:50%; background:var(--accent); color:var(--on-accent); box-shadow:0 4px 14px rgba(0,0,0,.35);}
+.fab-listen{width:40px; height:40px; font-size:1rem;}
+.fab-add{width:56px; height:56px; font-size:2rem; line-height:1;}
+#main:has(.fab-listen){padding-bottom:72px;}
+.fab-find{position:fixed; right:16px; bottom:calc(142px + env(safe-area-inset-bottom, 0px)); z-index:20; width:48px; height:48px; border-radius:50%; border:1px solid var(--border); background:var(--card2); font-size:1.2rem;}
+.avatar{width:96px; height:96px; border-radius:50%; object-fit:cover; display:block; margin:0 auto 8px; background:var(--card2);}
+.pick{display:flex; align-items:center; justify-content:center; width:96px; height:96px; margin:-114px auto 8px !important; position:relative; border-radius:50%; font-size:2rem; color:#fff; text-shadow:0 1px 4px #000; cursor:pointer;}
+body.amoled[data-theme="dark"]{--bg:#000; --bg2:#000; --card:#0c0c0c; --card2:#161616;}
+body.contrast{--muted:var(--text); --border:var(--accent);}
+body.calm *{animation:none !important; transition:none !important;}
+body.flat .card, body.flat .lesson-card, body.flat .ghost, body.flat .primary{border-radius:6px !important;}
+body.big-touch .ghost, body.big-touch .primary{padding:18px !important;}
+.sheet{position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.55); display:flex; align-items:flex-end;}
+.sheet > div{width:100%; background:var(--bg2); padding:14px; border-radius:18px 18px 0 0; display:flex; flex-direction:column; gap:8px;}
+.level-grid-wrap > *{flex-wrap:wrap !important;}
+.level-grid-wrap > * > *{flex:1 1 45% !important;}
+.segmented{flex-wrap:wrap;}
+.me-btn{width:48px; height:48px; flex:none; margin-left:8px; padding:0; border-radius:50%; overflow:hidden;
+  border:2px solid var(--accent); background:var(--card2); font-size:1.7rem; line-height:1; cursor:pointer;}
+.me-btn img{width:100%; height:100%; object-fit:cover; display:block;}
 </style>
 </head>
 <body data-theme="dark">
@@ -385,7 +406,7 @@ body[data-theme="light"] #toast, body[data-theme="sepia"] #toast{background:#111
   <div id="loadingText">Chargement…</div>
 </div>
 <input type="file" id="fileInput" hidden>
-<input type="file" id="importInput" hidden accept=".json,application/json">
+<input type="file" id="importInput" hidden accept=".json,.txt,application/json,text/plain">
 
 <script>
 /* =========================================================================
@@ -413,10 +434,9 @@ const ACCENTS = [
 ];
 const TABS = [
   { id: 'courses',  icon: '📚', label: 'Mes Cours' },
-  { id: 'scan',     icon: '🤖', label: 'Scanner / IA' },
+  { id: 'scan',     icon: '📷', label: 'Scanner / IA' },
   { id: 'chat',     icon: '💬', label: 'Tuteur Chat' },
-  { id: 'editor',   icon: '✏️', label: 'Éditeur' },
-  { id: 'settings', icon: '⚙️', label: 'Réglages' }
+  { id: 'friends',  icon: '👥', label: 'Amis' },
 ];
 
 /* ------------------------- ÉTAT PAR DÉFAUT ------------------------- */
@@ -826,13 +846,17 @@ function normalizeQuestions(qs) {
 /* =========================================================================
    PROMPTS IA
    ========================================================================= */
+const LEVELS = ['Maternelle', 'Fondamental', 'Secondaire', 'Universitaire'];
+const levelOf = (v) => LEVELS.includes(v) ? v : 'Fondamental';
+
 function buildExtractionSystem() {
   const s = state.settings;
   const diff = {
-    'Facile':  'Niveau FACILE : questions directes, restitution simple des définitions et des faits.',
-    'Moyen':   'Niveau MOYEN : questions de compréhension, d\'application directe et de comparaison.',
-    'Examen':  'Niveau EXAMEN : questions d\'analyse, de synthèse, pièges subtils, calculs ou raisonnements.'
-  }[s.difficulty] || '';
+    'Maternelle': 'Niveau MATERNELLE (3 à 6 ans) : mots très simples, phrases très courtes, images du quotidien, comptage et reconnaissance. Uniquement des questions "single".',
+    'Fondamental': 'Niveau FONDAMENTAL : vocabulaire simple, définitions, faits et applications directes en une étape.',
+    'Secondaire': 'Niveau SECONDAIRE : compréhension, raisonnement en plusieurs étapes, calculs, comparaisons et pièges modérés.',
+    'Universitaire': 'Niveau UNIVERSITAIRE : analyse, synthèse, cas pratiques, démonstrations, terminologie précise et distracteurs très proches.'
+  }[levelOf(s.difficulty)];
 
   return `Tu es un professeur expert en pédagogie et en création de supports de révision.
 On te fournit un contenu brut (photo de cahier, PDF, texte ou sujet). Tu dois en extraire une leçon claire et structurée, puis créer un quiz.
@@ -855,7 +879,7 @@ Règles :
 - Tout est rédigé en FRANÇAIS.
 - 4 à 6 sections courtes avec des titres explicites.
 - 5 à 8 flashcards recto/verso.
-- Génère ${s.qCount} questions au total, dont au moins 2 de type "multi".
+- Génère exactement ${s.qCount} questions au total.
 - ${diff}
 - Chaque question possède exactement 4 options.
   * "single" = une seule bonne réponse.
@@ -867,9 +891,12 @@ Règles :
 }
 
 function chatSystem() {
-  const base = state.settings.tone === 'academique'
-    ? "Tu es un professeur académique, rigoureux et détaillé. Tu donnes des définitions précises, des démonstrations et des exemples formels."
-    : "Tu es un tuteur simple, chaleureux et encourageant. Tu expliques avec des mots accessibles, des analogies et des exemples concrets du quotidien.";
+  const base = {
+    'Maternelle': "Tu parles à un enfant de maternelle : 2 ou 3 phrases très courtes, mots très simples, exemples avec des jouets, des animaux ou des fruits, beaucoup d'encouragements.",
+    'Fondamental': "Tu es un maître d'école du fondamental, chaleureux et encourageant : mots accessibles, petites étapes, exemples du quotidien.",
+    'Secondaire': "Tu es un professeur du secondaire : explications structurées, vocabulaire de la matière, méthode et exercices types d'examen.",
+    'Universitaire': "Tu es un enseignant universitaire, rigoureux et détaillé : définitions précises, démonstrations, nuances et limites."
+  }[levelOf(state.settings.tone)];
   return `${base}
 Tu aides un élève à comprendre ses leçons, résoudre ses exercices et progresser.
 Réponds toujours en français, avec une mise en forme claire (listes, étapes numérotées, formules en évidence).
@@ -890,8 +917,8 @@ function go(name, params = {}) {
 function activeTab() {
   const n = state.route.name;
   if (['courses', 'lesson', 'quiz', 'result', 'cards'].includes(n)) return 'courses';
-  if (['editor', 'edit'].includes(n)) return 'editor';
-  return n;
+  if (['editor', 'edit'].includes(n)) return 'courses';
+  return n === 'settings' ? 'me' : n;
 }
 
 function renderNav() {
@@ -901,6 +928,15 @@ function renderNav() {
       <span class="nav-ico">${t.icon}</span>
       <span class="nav-lbl">${t.label}</span>
     </button>`).join('');
+}
+
+function myPhoto() {
+  try {
+    const id = window.sbUser && sbUser() ? '_' + sbUser().id : '';
+    const v = JSON.parse(localStorage.getItem('mescours_fiche' + id)).donnees.photo;
+    if (/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(v)) return `<img src="${v}" alt="">`;
+  } catch (e) {}
+  return '👤';
 }
 
 function renderTopbar() {
@@ -914,17 +950,18 @@ function renderTopbar() {
     case 'cards':    title = '🃏 Flashcards'; back = { to: 'lesson', id: r.id }; break;
     case 'quiz':     title = '🎯 Quiz'; back = { to: 'lesson', id: state.quiz?.lessonId }; break;
     case 'result':   title = '🏁 Résultat'; back = { to: 'courses' }; break;
-    case 'scan':     title = '🤖 Scanner / IA'; break;
+    case 'scan':     title = '📷 Scanner / IA'; break;
     case 'chat':     title = '💬 Tuteur IA'; break;
     case 'editor':   title = '✏️ Éditeur'; break;
-    case 'edit':     title = '✏️ Édition'; back = { to: 'editor' }; break;
-    case 'settings': title = '⚙️ Réglages'; break;
+    case 'edit':     title = '✏️ Édition'; back = { to: 'courses' }; break;
+    case 'settings': title = '⚙️ Paramètres'; back = { to: 'me' }; break;
   }
 
   $('#topbar').innerHTML = `
     ${back ? `<button class="icon-btn" data-act="back" data-to="${back.to}" data-id="${back.id || ''}">‹</button>` : ''}
     <div class="tb-title">${esc(title)}</div>
     <div class="net-badge" id="netBadge"></div>
+    <button class="me-btn" data-act="tab" data-tab="me" aria-label="Moi">${myPhoto()}</button>
   `;
   updateNetBadge();
 }
@@ -970,9 +1007,12 @@ function renderCourses() {
             <div class="lc-title">${esc(l.title)}</div>
             <div class="lc-meta">${l.questions?.length || 0} questions · ${l.cards?.length || 0} cartes</div>
           </div>
-          <div class="lc-actions">›</div>
-        </div>`).join('') : `<div class="empty">Aucune leçon pour le moment.<br>Utilise <b>Scanner / IA</b> ou l'<b>Éditeur</b> pour en créer une.</div>`}
+          <button class="icon-btn" data-menu="${l.id}" aria-label="Options de la leçon">⋯</button>
+        </div>`).join('') : `<div class="empty">Aucune leçon pour le moment.<br>Utilise <b>Scanner / IA</b> ou le bouton <b>+</b> pour en créer une.</div>`}
     </div>
+    <div style="height:140px"></div>
+    <button class="fab-add" data-menu="" aria-label="Nouvelle leçon">+</button>
+    <button class="fab-find" data-find aria-label="Rechercher">🔎</button>
   `;
 }
 
@@ -984,12 +1024,13 @@ function renderLesson(id) {
   if (!l) { go('courses'); return; }
   $('#main').innerHTML = `
     <div class="card">
+      <button class="icon-btn" data-menu="${l.id}" aria-label="Options de la leçon" style="float:right">⋯</button>
       <div class="lc-sub">${esc(l.subject || 'Général')}</div>
       <h2>${esc(l.title)}</h2>
       <div class="content">${renderContent(l.content)}</div>
     </div>
     <div class="row-actions">
-      <button class="ghost" data-act="listen">🔊 Écouter la leçon</button>
+      <button class="fab-listen" data-act="listen" title="Écouter ou arrêter la leçon" aria-label="Écouter ou arrêter la leçon">🔊</button>
       <button class="ghost" data-act="cards" data-id="${l.id}">🃏 Flashcards (${l.cards?.length || 0})</button>
       <button class="ghost" data-act="explain-lesson" data-id="${l.id}">💬 Expliquer avec l'IA</button>
       ${l.questions?.length
@@ -1115,6 +1156,7 @@ function finishQuiz() {
     correct,
     wrong: qz.results.filter(r => !r.ok).map(r => r.question)
   };
+  if (window.noteQuiz) noteQuiz(state.lastResult);
   state.quiz = null;
   state.route = { name: 'result' };
   render();
@@ -1302,7 +1344,7 @@ function startEdit(lesson) {
 
 function renderEditForm() {
   const d = state.draft;
-  if (!d) { go('editor'); return; }
+  if (!d) { go('courses'); return; }
 
   $('#main').innerHTML = `
     <div class="card">
@@ -1484,13 +1526,13 @@ function renderSettings() {
       <h3>🎓 Paramètres pédagogiques IA</h3>
 
       <label>Niveau de difficulté</label>
-      ${seg('difficulty', [{ v: 'Facile', l: 'Facile' }, { v: 'Moyen', l: 'Moyen' }, { v: 'Examen', l: 'Examen' }], s.difficulty)}
+      <div class="level-grid-wrap">${seg('difficulty', LEVELS.map(v => ({ v, l: v })), levelOf(s.difficulty))}</div>
 
       <label>Nombre de questions</label>
-      ${seg('qCount', [{ v: 3, l: '3' }, { v: 5, l: '5' }, { v: 10, l: '10' }], s.qCount)}
+      ${seg('qCount', [3, 5, 10, 25, 30, 50].map(v => ({ v, l: String(v) })), s.qCount)}
 
-      <label>Ton du Tuteur IA</label>
-      ${seg('tone', [{ v: 'simple', l: 'Simple & encourageant' }, { v: 'academique', l: 'Académique & détaillé' }], s.tone)}
+      <label>Niveau du Tuteur IA</label>
+      <div class="level-grid-wrap">${seg('tone', LEVELS.map(v => ({ v, l: v })), levelOf(s.tone))}</div>
     </div>
 
     <div class="card">
@@ -1532,9 +1574,11 @@ function exportData() {
   const data = JSON.stringify({
     version: 1,
     exportedAt: new Date().toISOString(),
-    settings: state.settings,
+    settings: Object.assign({}, state.settings, { keys: undefined }),
     lessons: state.lessons,
-    chat: state.chat
+    look: window.getLook ? getLook() : undefined,
+    chat: state.chat,
+    progress: window.getProgress ? getProgress() : undefined
   }, null, 2);
 
   const blob = new Blob([data], { type: 'application/json' });
@@ -1549,6 +1593,20 @@ function exportData() {
   toast('Export réalisé ✅');
 }
 
+function cleanLesson(l) {
+  const t = (v) => typeof v === 'string' ? v : '';
+  const list = (v) => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
+  return {
+    id: uid(), title: t(l.title) || 'Leçon', subject: t(l.subject), content: t(l.content),
+    cards: list(l.cards).map(c => ({ front: t(c.front), back: t(c.back) })),
+    questions: list(l.questions).map(q => ({
+      type: q.type === 'multi' ? 'multi' : 'single', question: t(q.question),
+      options: Array.isArray(q.options) ? q.options.map(t) : [],
+      answer: Array.isArray(q.answer) ? q.answer.filter(Number.isInteger) : [], explanation: t(q.explanation)
+    }))
+  };
+}
+
 function importData(file) {
   const fr = new FileReader();
   fr.onload = () => {
@@ -1556,19 +1614,20 @@ function importData(file) {
       const data = JSON.parse(String(fr.result));
       if (Array.isArray(data.lessons)) {
         const incoming = data.lessons;
-        const ids = new Set(state.lessons.map(l => l.id));
         let added = 0;
         for (const l of incoming) {
           if (!l || !l.title) continue;
-          if (ids.has(l.id)) l.id = uid();
-          state.lessons.unshift(l);
+          state.lessons.unshift(cleanLesson(l));
           added++;
         }
         toast(`${added} leçon(s) importée(s) ✅`);
       }
+      if (Array.isArray(data.progress) && window.addProgress) addProgress(data.progress);
+      if (data.look && window.setLook) setLook(data.look);
       if (data.settings) {
+        const myKeys = state.settings.keys;
         state.settings = Object.assign({}, DEFAULT_SETTINGS, data.settings);
-        state.settings.keys = Object.assign({}, DEFAULT_SETTINGS.keys, data.settings.keys || {});
+        state.settings.keys = Object.assign({}, DEFAULT_SETTINGS.keys, myKeys);
         applySettings();
       }
       if (Array.isArray(data.chat) && data.chat.length) {
@@ -1586,16 +1645,23 @@ function importData(file) {
 /* =========================================================================
    LECTURE VOCALE (hors ligne)
    ========================================================================= */
+let readingQueue = [];
 function speak(text) {
   if (!('speechSynthesis' in window)) { toast('Lecture vocale non supportée sur cet appareil.'); return; }
-  if (speechSynthesis.speaking) { speechSynthesis.cancel(); toast('Lecture arrêtée 🔇'); return; }
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'fr-FR';
-  u.rate = 0.95;
-  u.pitch = 1;
-  speechSynthesis.speak(u);
-  toast('🔊 Lecture en cours…');
+  if (speechSynthesis.speaking || speechSynthesis.pending) { readingQueue = []; speechSynthesis.cancel(); toast('Lecture arrêtée 🔇'); return; }
+  // Chrome Android coupe les longs textes : on lit par petits morceaux
+  const parts = text.replace(/\*/g, '').replace(/\s+/g, ' ').match(/.{1,180}(?:[.!?;:,](?=\s|$)|\s|$)|.{1,180}/g) || [];
+  const voice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('fr'));
+  readingQueue = parts.map(part => {
+    const u = new SpeechSynthesisUtterance(part);
+    u.lang = 'fr-FR'; u.rate = window.ttsRate || 0.95;
+    if (voice) u.voice = voice;
+    u.onerror = (e) => { if (!['canceled', 'interrupted'].includes(e.error)) toast('Lecture impossible : vérifie la voix française du téléphone.', 4500); };
+    return u;
+  });
+  speechSynthesis.resume();
+  readingQueue.forEach(u => speechSynthesis.speak(u));
+  toast('🔊 Lecture en cours… Touche à nouveau pour arrêter.');
 }
 
 /* =========================================================================
@@ -1954,7 +2020,7 @@ document.addEventListener('click', (e) => {
 
     case 'cancel-edit':
       state.draft = null;
-      go('editor');
+      go('courses');
       break;
 
     /* ---------- Réglages ---------- */
@@ -2169,6 +2235,7 @@ document.addEventListener('keydown', (e) => {
     privacy: `<h3>🔒 Politique de confidentialité</h3>
       <p><b>Sur ton téléphone :</b> tes leçons, réglages, conversations récentes, clés API et ta session de connexion.</p>
       <p><b>Sur Supabase (si tu crées un compte) :</b> ton e-mail, ton nom, ton rôle et, avec Google, ta photo de profil éventuelle. Le mot de passe n’est pas conservé en clair.</p>
+      <p><b>Amis :</b> ton nom, ta liste d’amis, tes messages et les leçons envoyées sont conservés sur Supabase.</p>
       <p><b>Fournisseurs d’IA :</b> les textes et fichiers que tu soumets à l’IA sont envoyés au fournisseur choisi (Google Gemini, DeepSeek, OpenRouter ou autre adresse configurée), selon ses propres règles.</p>
       <p><b>Suppression :</b> « Réinitialiser l’application » concerne les données de l’application sur le téléphone. Pour supprimer ton compte, contacte l’éditeur.</p>`,
     about: `<h3>ℹ️ À propos</h3>
@@ -2187,6 +2254,12 @@ document.addEventListener('keydown', (e) => {
     }
     const show = { ai: [0, 2], look: [1], study: [3], data: [4] }[section] || [];
     cards.forEach((c, i) => c.style.display = show.includes(i) ? '' : 'none');
+    if (section === 'ai') {
+      const own = cards[2];
+      own.innerHTML = `<details><summary>🔑 Utiliser ma propre clé API (facultatif)</summary>${own.innerHTML}</details>`;
+      own.insertAdjacentHTML('beforebegin', `<div class="card" id="modelCard">${modelCard()}</div>`);
+      loadModels();
+    }
     if (PAGES[section]) main.insertAdjacentHTML('beforeend', `<div class="card">${PAGES[section]}</div>`);
     main.insertAdjacentHTML('afterbegin', '<button type="button" class="ghost" data-sec="">‹ Tous les réglages</button>');
   }
@@ -2206,11 +2279,63 @@ document.addEventListener('keydown', (e) => {
     const r = await fetch(URL_SB + '/functions/v1/ia', {
       method: 'POST',
       headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: msgs })
+      body: JSON.stringify({ messages: msgs, model: chosen() })
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.text) throw new Error(data.error || data.message || 'IA partagée : erreur ' + r.status);
+    if (data.model) toast('Réponse de ' + data.model);
     return data.text;
+  };
+
+  /* Choix du modèle de l'IA partagée */
+  let models = null, modelsError = '';
+  const chosen = () => localStorage.getItem('mescours_model') || 'auto';
+
+  function modelCard() {
+    if (!session) return '<h3>🤖 Modèle IA</h3><p>Connecte-toi pour voir les modèles disponibles.</p>';
+    if (!models) return `<h3>🤖 Modèle IA</h3><p>${esc(modelsError || 'Chargement des modèles…')}</p>`;
+    const option = (id, nom) => `<option value="${esc(id)}" ${id === chosen() ? 'selected' : ''}>${esc(nom)}</option>`;
+    const groups = [...new Set(models.map(m => m.famille))].map(f =>
+      `<optgroup label="${esc(f)}">${models.filter(m => m.famille === f).map(m => option(m.id, m.nom)).join('')}</optgroup>`).join('');
+    return `<h3>🤖 Modèle IA</h3><label>Qui répond ?</label>
+      <select id="sharedModel">${option('auto', '🎲 Au hasard (modèles adaptés aux cours)')}${groups}</select>`;
+  }
+
+  async function loadModels() {
+    if (!session || models) return;
+    try {
+      if (Date.now() / 1000 > session.expires_at - 60) {
+        keep(await api('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token }));
+      }
+      models = (await api('/functions/v1/ia', null, session.access_token)).models || null;
+      modelsError = models ? '' : 'Aucun modèle reçu.';
+    } catch (e) { modelsError = 'Impossible de charger les modèles. Rouvre les Réglages.'; }
+    const el = document.getElementById('modelCard');
+    if (el) el.innerHTML = modelCard();
+  }
+
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'sharedModel') localStorage.setItem('mescours_model', e.target.value);
+  });
+
+  window.sbUser = () => session && session.user;
+  window.sbSaveProfile = async (donnees, publics) => {
+    await sbRpc('ami_mon_code'); // rafraîchit aussi la session
+    const send = async (path, method, body, prefer) => {
+      const r = await fetch(URL_SB + path, { method, body: JSON.stringify(body),
+        headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json', Prefer: prefer } });
+      if (!r.ok) throw new Error('Enregistrement en ligne impossible (' + r.status + ')');
+    };
+    await send('/rest/v1/fiches', 'POST', { user_id: session.user.id, donnees, publics }, 'resolution=merge-duplicates');
+    await send('/rest/v1/profiles?user_id=eq.' + session.user.id, 'PATCH',
+      { display_name: publics.includes('nom') ? donnees.nom : null }, 'return=minimal');
+  };
+  window.sbRpc = async (name, args) => {
+    if (!session) throw new Error('Connecte-toi');
+    if (Date.now() / 1000 > session.expires_at - 60) {
+      keep(await api('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token }));
+    }
+    return api('/rest/v1/rpc/' + name, args || {}, session.access_token);
   };
 
   const original = renderSettings;
@@ -2221,7 +2346,7 @@ document.addEventListener('keydown', (e) => {
   };
 
   document.addEventListener('click', (e) => {
-    if (e.target.closest('[data-tab="settings"]')) section = null;
+    if (e.target.closest('[data-tab="me"], [data-me="settings"]')) section = null;
     const b = e.target.closest('[data-sec]');
     if (b) { section = b.dataset.sec || null; render(); }
   }, true);
@@ -2287,6 +2412,435 @@ document.addEventListener('keydown', (e) => {
     history.replaceState(null, '', location.pathname);
   }
   if (state.route.name === 'settings') render();
+})();
+</script>
+<script>
+/* ===== MENUS ===== */
+(function () {
+  function sheet(items) {
+    const el = document.createElement('div');
+    el.className = 'sheet';
+    el.innerHTML = '<div></div>';
+    [...items, ['Fermer', () => {}]].forEach(([label, action]) => {
+      const b = document.createElement('button');
+      b.className = 'ghost';
+      b.textContent = label;
+      b.onclick = () => { el.remove(); action(); };
+      el.firstChild.appendChild(b);
+    });
+    el.onclick = (e) => { if (e.target === el) el.remove(); };
+    document.body.appendChild(el);
+  }
+
+  // Seule la leçon est partagée : ni réglages, ni clés, ni conversations
+  async function share(lesson) {
+    const name = (lesson.title || 'lecon').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'lecon';
+    const file = new File([JSON.stringify({ version: 1, lessons: [lesson] }, null, 2)], name + '.txt', { type: 'text/plain' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: lesson.title, text: 'Leçon à importer dans Mes Cours (Moi → Paramètres → Sauvegarde → Importer).' });
+        return;
+      } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('Fichier téléchargé : envoie-le à ton ami(e).');
+  }
+
+  // Réutilise les actions déjà présentes dans l'application
+  function run(act, id) {
+    const b = document.createElement('button');
+    b.dataset.act = act;
+    if (id) b.dataset.id = id;
+    b.hidden = true;
+    document.body.appendChild(b);
+    b.click();
+    b.remove();
+  }
+
+  document.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-menu]');
+    if (!m) return;
+    e.stopPropagation();
+    const id = m.dataset.menu;
+    if (!id) return run('new-lesson');
+    sheet([['✏️ Modifier', () => run('edit-lesson', id)], ['📤 Partager', () => shareLesson(getLesson(id), share)],
+      ['🗑️ Supprimer', () => { run('del-lesson', id); if (!getLesson(id)) go('courses'); }]]);
+  }, true);
+
+  render();
+})();
+</script>
+<script>
+/* ===== AMIS ===== */
+(function () {
+  let friend = null, data = null, code = '';
+  const main = () => document.getElementById('main');
+  const button = (label, act, id, cls = 'ghost') => `<button class="${cls}" data-ami="${act}" data-id="${esc(String(id ?? ''))}">${label}</button>`;
+
+  function draw() {
+    if (state.route.name !== 'friends') return;
+    if (!sbUser()) { main().innerHTML = '<div class="card">Connecte-toi (Réglages → Compte) pour ajouter des amis.</div>'; return; }
+    if (!data) { main().innerHTML = '<div class="card">Chargement…</div>'; return; }
+    if (friend) {
+      main().innerHTML = `${button('‹ Mes amis', 'back')}<div class="card"><h3>${esc(friend.nom)}</h3>${button('👤 Voir son profil', 'profile', friend.ami)}
+        ${data.map(m => `<p style="text-align:${m.moi ? 'right' : 'left'}">${m.lecon
+          ? `📘 ${esc(String(m.lecon.title || 'Leçon'))} ${m.moi ? '(envoyée)' : button('Ajouter à mes cours', 'add', m.id)}`
+          : esc(m.texte)}</p>`).join('') || '<p>Aucun message.</p>'}
+        ${button('🔄 Actualiser', 'open', friend.ami)}</div>
+        <div class="card"><label>Message (300 caractères max.)</label><input id="amiText" maxlength="300">
+        ${button('Envoyer', 'send', '', 'primary')}
+        <label>Partager une leçon</label><select id="amiLesson">${state.lessons.map(l => `<option value="${esc(l.id)}">${esc(l.title)}</option>`).join('')}</select>
+        ${button('📤 Envoyer la leçon', 'lesson')}</div>
+        ${button('Retirer cet ami', 'remove', friend.id)}${button('🚫 Bloquer', 'block', friend.id)}`;
+      return;
+    }
+    main().innerHTML = `<div class="card"><p>Mon code ami : <b style="user-select:all">${esc(code)}</b></p>
+      <label>Code d’un ami</label><input id="amiCode" maxlength="10">${button('Ajouter', 'request', '', 'primary')}</div>
+      ${data.map(f => `<div class="card"><h3>${esc(f.nom)}</h3><div class="row-actions">${
+        f.statut === 'acceptee' ? button('💬 Ouvrir', 'open', f.ami) :
+        f.statut === 'bloquee' ? '<p>Bloqué</p>' + button('Débloquer et retirer', 'remove', f.id) :
+        f.recue ? button('Accepter', 'accept', f.id, 'primary') + button('Refuser', 'remove', f.id) :
+        '<p>Demande en attente</p>' + button('Annuler', 'remove', f.id)}</div></div>`).join('') || '<div class="empty">Aucun ami pour le moment.</div>'}
+      ${button('🔄 Actualiser', 'back')}`;
+  }
+
+  let friends = [];
+  async function load() {
+    data = null; draw();
+    if (!sbUser()) return;
+    try {
+      if (friend) data = await sbRpc('ami_boite', { p_ami: friend.ami });
+      else { code = await sbRpc('ami_mon_code'); data = friends = await sbRpc('ami_liste'); }
+    } catch (e) { toast(e.message, 4500); data = []; }
+    draw();
+  }
+
+  const originalRender = render;
+  render = function () {
+    if (state.route.name !== 'friends') return originalRender();
+    renderTopbar(); renderNav();
+    document.querySelector('#topbar .tb-title').textContent = '👥 Amis';
+    friend = null; load();
+  };
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ami]');
+    if (!b) return;
+    const { ami: act, id } = b.dataset;
+    const val = (x) => (document.getElementById(x) || {}).value || '';
+    if (act === 'add') {
+      const m = data.find(x => String(x.id) === id);
+      state.lessons.unshift(cleanLesson(m.lecon)); save(); return toast('Leçon ajoutée à Mes Cours ✅');
+    }
+    if (act === 'profile') return showProfile(id);
+    if (act === 'back') { friend = null; return load(); }
+    if (act === 'open') { friend = friends.find(f => f.ami === id); return load(); }
+    if ((act === 'remove' || act === 'block') && !confirm('Confirmer ?')) return;
+    b.disabled = true;
+    try {
+      if (act === 'request') toast(await sbRpc('ami_demander', { p_code: val('amiCode') }));
+      else if (act === 'send') { if (!val('amiText').trim()) return; await sbRpc('ami_envoyer', { p_ami: friend.ami, p_texte: val('amiText') }); }
+      else if (act === 'lesson') {
+        const l = getLesson(val('amiLesson'));
+        if (!l) return;
+        await sbRpc('ami_envoyer', { p_ami: friend.ami, p_lecon: l }); toast('Leçon envoyée ✅');
+      } else {
+        await sbRpc('ami_action', { p_id: Number(id), p_action: { accept: 'accepter', remove: 'retirer', block: 'bloquer' }[act] });
+        friend = null;
+      }
+      await load();
+    } catch (err) { toast(err.message, 4500); }
+    finally { b.disabled = false; }
+  });
+})();
+</script>
+<script>
+/* ===== MOI, PROGRESSION, RECHERCHE ===== */
+(function () {
+  const PK = 'mescours_progress', FK = 'mescours_fiche';
+  const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Enregistrement impossible'); } };
+  const main = () => document.getElementById('main');
+  const FIELDS = [['photo', 'Photo'], ['nom', 'Nom affiché'], ['ecole', 'École'], ['niveau', 'Niveau / classe'], ['ville', 'Ville'], ['bio', 'À propos de moi'], ['progres', 'Ma progression']];
+  const day = (d) => new Date(d).toDateString();
+
+  window.getProgress = () => read(PK, []);
+  window.addProgress = (list) => {
+    const all = new Map([...getProgress(), ...list].filter(x => x && Number.isFinite(x.d) && x.t > 0 && Number.isFinite(x.c)).map(x => [x.d, x]));
+    write(PK, [...all.values()].sort((a, b) => a.d - b.d).slice(-500));
+  };
+  window.noteQuiz = (r) => addProgress([{ d: Date.now(), id: r.lessonId, c: r.correct, t: r.total }]);
+
+  function stats() {
+    const h = getProgress(), pct = (l) => l.length ? Math.round(100 * l.reduce((n, x) => n + x.c, 0) / l.reduce((n, x) => n + x.t, 0)) : 0;
+    const days = new Set(h.map(x => day(x.d)));
+    let serie = 0; const d = new Date();
+    if (!days.has(day(d))) d.setDate(d.getDate() - 1);
+    while (days.has(day(d))) { serie++; d.setDate(d.getDate() - 1); }
+    const lessons = state.lessons.map(l => ({ l, list: h.filter(x => x.id === l.id) })).filter(x => x.list.length)
+      .map(x => ({ id: x.l.id, titre: x.l.title, moyenne: pct(x.list), meilleur: Math.max(...x.list.map(y => pct([y]))), fois: x.list.length }));
+    return { h, serie, moyenne: pct(h), questions: h.reduce((n, x) => n + x.t, 0), lessons,
+      today: h.filter(x => day(x.d) === day(Date.now())).length };
+  }
+
+  function progressHTML() {
+    const s = stats(), goal = read('mescours_goal', 2);
+    const badges = [[s.h.length >= 1, '🥉 Premier quiz'], [s.serie >= 3, '🔥 3 jours de suite'], [s.serie >= 7, '🏆 7 jours de suite'],
+      [s.questions >= 100, '💯 100 questions'], [s.h.some(x => x.c === x.t), '⭐ Sans faute']].filter(b => b[0]).map(b => b[1]);
+    const review = s.lessons.filter(l => l.moyenne < 60);
+    return `<div class="card"><h3>📈 Ma progression</h3>
+      <p>Quiz terminés : <b>${s.h.length}</b><br>Questions répondues : <b>${s.questions}</b><br>Réussite moyenne : <b>${s.moyenne} %</b><br>Série : <b>${s.serie} jour(s)</b></p>
+      <label>Objectif du jour : ${s.today} / ${goal} quiz</label><progress style="width:100%" max="${goal}" value="${s.today}"></progress>
+      <select id="meGoal">${[1, 2, 3, 5, 10].map(n => `<option value="${n}" ${n === goal ? 'selected' : ''}>${n} quiz par jour</option>`).join('')}</select>
+      <p>${badges.join('<br>') || 'Termine un quiz pour gagner un badge.'}</p></div>
+      <div class="card"><h3>Par leçon</h3>${s.lessons.map(l => `<p data-open="${esc(l.id)}"><b>${esc(l.titre)}</b><br>Moyenne ${l.moyenne} % · Meilleur ${l.meilleur} % · ${l.fois} essai(s)</p>`).join('') || '<p>Pas encore de résultat.</p>'}
+      ${review.length ? `<p>📌 À réviser : ${review.map(l => esc(l.titre)).join(', ')}</p>` : ''}</div>
+      <div class="card"><h3>Derniers quiz</h3>${s.h.slice(-8).reverse().map(x => `<p>${new Date(x.d).toLocaleDateString('fr-FR')} : ${x.c}/${x.t} · ${esc(getLesson(x.id)?.title || 'Leçon supprimée')}</p>`).join('') || '<p>Aucun.</p>'}
+      <button class="ghost" data-me="reset">Effacer ma progression</button></div>`;
+  }
+
+  const photoOK = (v) => typeof v === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(v);
+  // Chaque compte a sa propre fiche sur ce téléphone
+  const fkey = () => FK + (sbUser() ? '_' + sbUser().id : '');
+
+  function renderMe() {
+    const f = read(fkey(), { donnees: {}, publics: [] }), d = f.donnees;
+    const eye = (k) => `<label><input type="checkbox" data-pub="${k}" ${f.publics.includes(k) ? 'checked' : ''}> Visible par mes amis</label>`;
+    main().innerHTML = `<div class="card">${photoOK(d.photo) ? `<img class="avatar" src="${d.photo}" alt="Ma photo">` : '<div class="avatar"></div>'}
+      <input type="file" id="mePhoto" accept="image/*" hidden><label for="mePhoto" class="pick" aria-label="Choisir une photo">+</label>${eye('photo')}</div>
+      <div class="card"><h3>Mes informations</h3>${FIELDS.slice(1, 6).map(([k, l]) => `<label>${l}</label><input id="me_${k}" maxlength="120" value="${esc(d[k] || '')}">${eye(k)}`).join('')}
+      <p>Ma progression : ${eye('progres')}</p><button class="primary" data-me="save">Enregistrer</button>
+      <p class="muted small">Tout est privé par défaut. Ne publie ni adresse ni téléphone.</p></div>
+      ${progressHTML()}<button class="ghost" data-me="settings">⚙️ Paramètres et compte</button>`;
+  }
+
+  async function save(photo) {
+    const old = read(fkey(), { donnees: {}, publics: [] }), d = { photo: photo || old.donnees.photo };
+    FIELDS.slice(1, 6).forEach(([k]) => d[k] = document.getElementById('me_' + k).value.trim());
+    const s = stats();
+    d.progres = `${s.h.length} quiz, ${s.moyenne} % de réussite, série de ${s.serie} jour(s)`;
+    const publics = [...document.querySelectorAll('[data-pub]:checked')].map(x => x.dataset.pub);
+    write(fkey(), { donnees: d, publics });
+    if (!sbUser()) return toast('Enregistré sur ce téléphone');
+    try {
+      // Le nom affiché aux amis vient de la table profiles : on n'y met que le nom rendu visible
+      await sbSaveProfile(d, publics);
+      toast('Profil enregistré ✅');
+    } catch (e) { toast(e.message, 4500); }
+  }
+
+  window.showProfile = async (id) => {
+    try {
+      const d = await sbRpc('ami_fiche', { p_ami: id });
+      const el = document.createElement('div');
+      el.className = 'sheet';
+      el.innerHTML = `<div>${photoOK(d.photo) ? `<img class="avatar" src="${d.photo}" alt="">` : ''}
+        ${FIELDS.slice(1).filter(([k]) => d[k]).map(([k, l]) => `<p><b>${l} :</b> ${esc(String(d[k]))}</p>`).join('') || '<p>Aucune information publique.</p>'}
+        <button class="ghost">Fermer</button></div>`;
+      el.querySelector('button').onclick = () => el.remove();
+      document.body.appendChild(el);
+    } catch (e) { toast(e.message, 4500); }
+  };
+
+  function search() {
+    const el = document.createElement('div');
+    el.className = 'sheet';
+    el.style.alignItems = 'flex-start';
+    el.innerHTML = '<div style="max-height:100%;overflow:auto"><input type="text" placeholder="Rechercher une leçon…"><div class="row-actions"></div><button class="ghost" data-close>Fermer</button></div>';
+    const input = el.querySelector('input'), list = el.querySelector('.row-actions');
+    const norm = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const update = () => {
+      const q = norm(input.value);
+      list.innerHTML = state.lessons.filter(l => norm(l.title + ' ' + l.subject + ' ' + l.content).includes(q))
+        .map(l => `<button class="ghost" data-open="${esc(l.id)}">${esc(l.title)}</button>`).join('') || '<p>Aucune leçon trouvée.</p>';
+    };
+    input.oninput = update;
+    el.onclick = (e) => { if (e.target.closest('[data-open]')) { go('lesson', { id: e.target.closest('[data-open]').dataset.open }); el.remove(); } else if (e.target.closest('[data-close]')) el.remove(); };
+    update();
+    document.body.appendChild(el);
+    input.focus();
+  }
+
+  const previous = render;
+  render = function () {
+    if (state.route.name !== 'me') return previous();
+    renderTopbar(); renderNav();
+    document.querySelector('#topbar .tb-title').textContent = '👤 ' + (read(fkey(), { donnees: {} }).donnees.nom || 'Moi');
+    renderMe(); main().scrollTop = 0;
+  };
+
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-find]')) return search();
+    const o = e.target.closest('#main [data-open]');
+    if (o && getLesson(o.dataset.open)) return go('lesson', { id: o.dataset.open });
+    const b = e.target.closest('[data-me]');
+    if (!b) return;
+    if (b.dataset.me === 'settings') go('settings');
+    if (b.dataset.me === 'save') save();
+    if (b.dataset.me === 'reset' && confirm('Effacer toute la progression ?')) { write(PK, []); render(); }
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'meGoal') { write('mescours_goal', Number(e.target.value)); render(); }
+    if (e.target.id !== 'mePhoto' || !e.target.files[0]) return;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'), m = Math.min(img.width, img.height);
+      c.width = c.height = 200;
+      c.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, 200, 200);
+      URL.revokeObjectURL(img.src);
+      const photo = c.toDataURL('image/jpeg', 0.8);
+      document.querySelector('.avatar').outerHTML = `<img class="avatar" src="${photo}" alt="Ma photo">`;
+      save(photo);
+    };
+    img.src = URL.createObjectURL(e.target.files[0]);
+  });
+})();
+</script>
+<script>
+/* ===== APPARENCE AVANCÉE ET PARTAGE ===== */
+(function () {
+  const APP = /^https?:$/.test(location.protocol) ? location.origin + location.pathname : 'https://heudebertplacide69-pixel.github.io/Mes-Cours-/';
+  const DEF = { font: '', line: '', width: '', amoled: false, contrast: false, calm: false, flat: false, 'big-touch': false, awake: false, rate: 0.95 };
+  let look = Object.assign({}, DEF);
+  try { Object.assign(look, JSON.parse(localStorage.getItem('mescours_look'))); } catch (e) {}
+  const FONTS = { '': 'Par défaut', 'system-ui, sans-serif': 'Système', 'Georgia, serif': 'Livre (serif)', 'Verdana, sans-serif': 'Lecture facile', 'cursive': 'Manuscrite', 'monospace': 'Machine à écrire' };
+  let lock = null;
+
+  async function awake() {
+    try {
+      if (look.awake && !lock && navigator.wakeLock) {
+        lock = await navigator.wakeLock.request('screen');
+        lock.addEventListener('release', () => { lock = null; });
+      } else if (!look.awake && lock) await lock.release();
+    } catch (e) {}
+  }
+  function apply() {
+    document.body.style.fontFamily = look.font in FONTS ? look.font : '';
+    document.getElementById('main').style.lineHeight = Number(look.line) || '';
+    ['amoled', 'contrast', 'calm', 'flat', 'big-touch'].forEach(k => document.body.classList.toggle(k, !!look[k]));
+    window.ttsRate = Number(look.rate) || 0.95;
+    awake();
+  }
+  window.getLook = () => look;
+  window.setLook = (v) => {
+    look = Object.assign({}, DEF, v);
+    try { localStorage.setItem('mescours_look', JSON.stringify(look)); } catch (e) {}
+    apply();
+  };
+  document.addEventListener('visibilitychange', awake);
+
+  function lookCard() {
+    const select = (k, label, opts) => `<label>${label}</label><select data-look="${k}">${opts.map(([v, t]) => `<option value="${v}" ${String(look[k]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    const box = (k, label) => `<p><label><input type="checkbox" data-look="${k}" ${look[k] ? 'checked' : ''}> ${label}</label></p>`;
+    return `<h3>✨ Personnalisation avancée</h3>
+      ${select('font', 'Police', Object.entries(FONTS))}
+      ${select('line', 'Espacement des lignes', [['', 'Normal'], [1.8, 'Aéré'], [2.2, 'Très aéré']])}
+      ${select('rate', 'Vitesse de lecture audio', [[0.7, 'Lente'], [0.95, 'Normale'], [1.2, 'Rapide'], [1.5, 'Très rapide']])}
+      <label>Couleur personnalisée</label><input type="color" id="lookColor" value="${/^#[0-9a-f]{6}$/i.test(state.settings.accent) ? state.settings.accent : '#25d366'}">
+      ${box('amoled', 'Noir intense (avec le thème sombre)')}${box('contrast', 'Contraste renforcé')}${box('big-touch', 'Grands boutons')}
+      ${box('flat', 'Angles carrés')}${box('calm', 'Réduire les animations')}${box('awake', 'Garder l’écran allumé')}
+      <button type="button" class="ghost" id="lookReset">Réinitialiser cette personnalisation</button>`;
+  }
+
+  const originalSettings = renderSettings;
+  renderSettings = function () {
+    originalSettings();
+    const back = document.querySelector('#main [data-sec=""]');
+    const title = [...document.querySelectorAll('#main > .card h3')].find(x => x.textContent.includes('Apparence'));
+    if (back && title && title.closest('.card').style.display !== 'none') {
+      title.closest('.card').insertAdjacentHTML('afterend', `<div class="card">${lookCard()}</div>`);
+    }
+  };
+  document.addEventListener('change', (e) => {
+    const k = e.target.dataset && e.target.dataset.look;
+    if (k) setLook({ ...look, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+    if (e.target.id === 'lookColor') { applySetting('accent', e.target.value); applySettings(); save(); }
+  });
+  document.addEventListener('click', (e) => { if (e.target.id === 'lookReset') { setLook({}); render(); } });
+
+  /* Partage : amis, lien, autres applications */
+  function sheet(title, items) {
+    const el = document.createElement('div');
+    el.className = 'sheet';
+    el.innerHTML = `<div style="max-height:80%;overflow:auto"><b>${esc(title)}</b></div>`;
+    [...items, ['Fermer', () => {}]].forEach(([label, action]) => {
+      const b = document.createElement('button');
+      b.className = 'ghost';
+      b.textContent = label;
+      b.onclick = () => { el.remove(); action(); };
+      el.firstChild.appendChild(b);
+    });
+    el.onclick = (e) => { if (e.target === el) el.remove(); };
+    document.body.appendChild(el);
+  }
+
+  // La leçon est compressée dans le lien lui-même (après le #, jamais envoyé au serveur)
+  async function makeLink(lesson) {
+    const zip = new Blob([JSON.stringify(lesson)]).stream().pipeThrough(new CompressionStream('gzip'));
+    const bytes = new Uint8Array(await new Response(zip).arrayBuffer());
+    let s = '';
+    bytes.forEach(b => s += String.fromCharCode(b));
+    return APP + '#lecon=' + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); toast('Lien copié ✅'); }
+    catch (e) { prompt('Copie ce lien :', text); }
+  }
+
+  async function toFriends(lesson) {
+    if (!window.sbUser || !sbUser()) return toast('Connecte-toi pour envoyer à un ami.');
+    try {
+      const list = (await sbRpc('ami_liste')).filter(f => f.statut === 'acceptee');
+      if (!list.length) return toast('Ajoute d’abord un ami dans l’onglet Amis.');
+      sheet('Envoyer à', list.map(f => ['👤 ' + f.nom, async () => {
+        try { await sbRpc('ami_envoyer', { p_ami: f.ami, p_lecon: lesson }); toast('Leçon envoyée ✅'); }
+        catch (e) { toast(e.message, 4500); }
+      }]));
+    } catch (e) { toast(e.message, 4500); }
+  }
+
+  window.shareLesson = async (lesson, sendFile) => {
+    let link = '';
+    try { link = await makeLink(lesson); } catch (e) {}
+    sheet('Partager « ' + lesson.title + ' »', [
+      ['👥 Mes amis', () => toFriends(lesson)],
+      ...(link ? [['🔗 Copier le lien', () => copy(link)]] : []),
+      ['📤 Autres applications', async () => {
+        if (!link || !navigator.share) return sendFile(lesson);
+        try { await navigator.share({ title: lesson.title, url: link }); }
+        catch (e) { if (e.name !== 'AbortError') copy(link); }
+      }],
+      ['📄 Envoyer comme fichier', () => sendFile(lesson)]
+    ]);
+  };
+
+  async function receive() {
+    const m = location.hash.match(/^#lecon=([\w-]+)$/);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      const bytes = Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+      const chunks = [];
+      let size = 0, part;
+      while (!(part = await reader.read()).done) {
+        size += part.value.length;
+        if (size > 500000) throw new Error('trop grand');
+        chunks.push(part.value);
+      }
+      const lesson = cleanLesson(JSON.parse(await new Blob(chunks).text()));
+      if (!confirm('Ajouter la leçon « ' + lesson.title + ' » à Mes Cours ?')) return;
+      state.lessons.unshift(lesson); save(); go('lesson', { id: lesson.id });
+    } catch (e) { toast('Lien de leçon invalide ou incomplet.'); }
+  }
+  window.addEventListener('hashchange', receive);
+  apply();
+  receive();
 })();
 </script>
 </body>
