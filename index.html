@@ -2334,6 +2334,7 @@ document.addEventListener('keydown', (e) => {
     policy: `<h3>🔒 Politique de confidentialité</h3>
       <p><b>Sur ton téléphone :</b> tes leçons, réglages, conversations récentes, clés API et ta session de connexion.</p>
       <p><b>Sur Supabase (si tu crées un compte) :</b> ton e-mail, ton nom, ton rôle et, avec Google, ta photo de profil éventuelle. Le mot de passe n’est pas conservé en clair.</p>
+      <p><b>Administrateurs :</b> les administrateurs autorisés voient ton e-mail, ton profil (même les champs privés), ta progression et ton usage de l’IA.</p>
       <p><b>Amis :</b> ton nom, ta liste d’amis, tes messages et les leçons envoyées sont conservés sur Supabase.</p>
       <p><b>Fournisseurs d’IA :</b> les textes et fichiers que tu soumets à l’IA sont envoyés au fournisseur choisi (Google Gemini, DeepSeek, OpenRouter ou autre adresse configurée), selon ses propres règles.</p>
       <p><b>Suppression :</b> « Réinitialiser l’application » concerne les données de l’application sur le téléphone. Pour supprimer ton compte, contacte l’éditeur.</p>`,
@@ -3521,41 +3522,60 @@ document.addEventListener('keydown', (e) => {
   const checks = (list) => list.map(f => `<label style="display:block"><input type="checkbox" value="${esc(f.ami)}"> ${esc(f.nom || 'Ami')}</label>`).join('') || '<p>Aucun autre ami à ajouter.</p>';
   const checked = () => [...el.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value);
   const show = (html) => { if (el) q('.grp').innerHTML = html; };
+  let groups = [], seen = '';
   function close() { clearInterval(timer); if (el) el.remove(); el = null; group = null; }
+  function screen() {
+    if (el) return;
+    el = document.createElement('div');
+    el.style.cssText = 'position:fixed;inset:0;z-index:45;background:var(--bg);';
+    el.innerHTML = '<div class="grp" style="height:100%;max-width:640px;margin:auto;display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom)"></div>';
+    document.body.appendChild(el);
+  }
+  const head = (title, sub, back, extra = '') => `<div class="wa-head" style="padding-top:calc(8px + env(safe-area-inset-top))">${btn('‹', back, group ? group.id : '').replace('class="ghost"', 'class="ghost" style="width:auto"')}
+    <i style="width:42px;height:42px;border-radius:50%;background:#7c4dff;color:#fff;display:grid;place-items:center;font-style:normal">👥</i>
+    <b ${extra}>${esc(title)}<small style="display:block;font-weight:400;color:var(--muted)">${esc(sub)}</small></b></div>`;
 
-  async function list() {
-    group = null; clearInterval(timer);
-    const [groups, fr] = await Promise.all([sbRpc('grp_liste'), friends()]);
-    show(`${btn('✕ Fermer', 'close')}<h3>👥 Mes groupes</h3>
-      ${groups.map(g => btn(esc(g.nom), 'open', g.id).replace('class="ghost"', `class="ghost" data-nom="${esc(g.nom)}" data-admin="${g.admin ? 1 : ''}"`)).join('') || '<p>Aucun groupe.</p>'}
-      <h3>Nouveau groupe</h3><input type="text" id="grpName" maxlength="40" placeholder="Nom du groupe">${checks(fr)}${btn('Créer le groupe', 'create')}`);
+  async function creer() {
+    group = null; screen(); clearInterval(timer);
+    const fr = await friends();
+    show(`${head('Nouveau groupe', 'Choisis tes amis', 'close')}<div style="padding:12px;display:flex;flex-direction:column;gap:8px">
+      <input type="text" id="grpName" maxlength="40" placeholder="Nom du groupe">${checks(fr)}${btn('Créer le groupe', 'create')}</div>`);
   }
 
   function bubbles() {
-    return messages.map(m => `<div class="msg ${m.moi ? 'user' : 'bot'}">${m.moi ? '' : `<b>${esc(m.auteur)}</b><br>`}${m.lecon
+    return messages.map(m => `<div class="msg ${m.moi ? 'user' : 'bot'}">${m.moi ? '' : `<b style="color:#a98bff">${esc(m.auteur)}</b><br>`}${m.lecon
       ? `📘 ${esc(String(m.lecon.title || 'Leçon'))}${m.moi ? '' : '<br>' + btn('Ajouter à mes cours', 'add', m.id)}`
-      : esc(m.texte)}</div>`).join('') || '<p>Aucun message.</p>';
+      : esc(m.texte)}<span class="meta">${m.cree_le ? new Date(m.cree_le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>`).join('') || '<p style="text-align:center;color:var(--muted)">Aucun message.</p>';
   }
 
   async function open(redraw) {
     const data = await sbRpc('grp_boite', { p_g: group.id });
     if (!el || !group) return;
     members = data.membres; messages = data.messages;
-    if (!redraw && q('#grpFeed')) { q('#grpFeed').innerHTML = bubbles(); return; } // garde le texte en cours de saisie
-    show(`${btn('‹ Mes groupes', 'list')}<h3>${esc(group.nom)}</h3>${btn('👤 Membres (' + members.length + ')', 'members')}
-      <div id="grpFeed" style="display:flex;flex-direction:column;gap:8px">${bubbles()}</div>
-      <input type="text" id="grpText" maxlength="300" placeholder="Message">${btn('Envoyer', 'send')}
-      <select id="grpLesson">${state.lessons.map(l => `<option value="${esc(l.id)}">${esc(l.title)}</option>`).join('')}</select>${btn('📤 Envoyer la leçon', 'lesson')}`);
+    const key = JSON.stringify(messages);
+    if (!redraw && q('#grpFeed')) {
+      if (key !== seen) { q('#grpFeed').innerHTML = bubbles(); q('#grpFeed').scrollTop = 1e9; seen = key; }
+      return; // garde le texte en cours de saisie
+    }
+    seen = key;
+    const names = members.map(m => m.nom).join(', ');
+    show(`${head(group.nom, names.length > 40 ? members.length + ' membres' : names, 'list', 'data-grp="members"')}
+      <div id="grpFeed" class="chat-messages" style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:10px">${bubbles()}</div>
+      <div id="grpPick" style="display:none;max-height:35%;overflow-y:auto;flex-direction:column;gap:6px;padding:0 10px;flex-shrink:0">${state.lessons.map(l => btn('📘 ' + esc(l.title), 'lesson', l.id)).join('')}</div>
+      <div class="wa-bar">${btn('📎', 'pick').replace('class="ghost"', 'class="ghost" style="width:auto" aria-label="Envoyer une leçon"')}
+      <input type="text" id="grpText" maxlength="${group.natif ? 10000 : 300}" placeholder="Message">${btn('➤', 'send').replace('class="ghost"', 'class="primary" style="width:auto;border-radius:99px" aria-label="Envoyer"')}</div>`);
+    q('#grpFeed').scrollTop = 1e9;
+    q('#grpText').onkeydown = (e) => { if (e.key === 'Enter') q('[data-grp="send"]').click(); };
   }
 
   async function showMembers() {
     clearInterval(timer);
     const others = group.admin ? (await friends()).filter(f => !members.some(m => m.id === f.ami)) : [];
     const me = sbUser().id;
-    show(`${btn('‹ Retour', 'open', group.id)}<h3>Membres</h3>
+    show(`${head('Membres', group.nom, 'open')}<div style="padding:12px;display:flex;flex-direction:column;gap:8px">
       ${members.map(m => `<p>${esc(m.nom)}${m.id === me ? ' (toi)' : group.admin ? ' ' + btn('Retirer', 'kick', m.id) : ''}</p>`).join('')}
       ${group.admin ? '<h3>Ajouter</h3>' + checks(others) + btn('Ajouter au groupe', 'invite') : ''}
-      ${btn(group.admin ? '🗑️ Supprimer le groupe' : '🚪 Quitter le groupe', 'leave')}`);
+      ${btn(group.admin ? '🗑️ Supprimer le groupe' : '🚪 Quitter le groupe', 'leave')}</div>`);
   }
 
   function watch() {
@@ -3566,15 +3586,18 @@ document.addEventListener('keydown', (e) => {
   async function act(b) {
     const a = b.dataset.grp, id = b.dataset.id;
     if (a === 'close') return close();
-    if (a === 'list') return list();
+    if (a === 'list') { close(); return refresh(); }
+    if (a === 'new') return creer();
+    if (a === 'pick') { const k = q('#grpPick').style; k.display = k.display === 'none' ? 'flex' : 'none'; return; }
     if (a === 'open') {
-      if (b.dataset.nom) group = { id: Number(id), nom: b.dataset.nom, admin: !!b.dataset.admin };
-      await open(true); return watch();
+      const g = groups.find(x => String(x.id) === id);
+      if (g) group = g;
+      screen(); await open(true); return watch();
     }
     if (a === 'members') return showMembers();
     if (a === 'create') {
       if (!q('#grpName').value.trim()) return toast('Donne un nom au groupe.');
-      await sbRpc('grp_ajouter', { p_membres: checked(), p_nom: q('#grpName').value }); return list();
+      await sbRpc('grp_ajouter', { p_membres: checked(), p_nom: q('#grpName').value }); close(); return refresh();
     }
     if (a === 'send') {
       const text = q('#grpText').value;
@@ -3582,9 +3605,9 @@ document.addEventListener('keydown', (e) => {
       await sbRpc('grp_envoyer', { p_g: group.id, p_texte: text }); q('#grpText').value = ''; return open();
     }
     if (a === 'lesson') {
-      const l = getLesson(q('#grpLesson').value);
+      const l = getLesson(id);
       if (!l) return;
-      await sbRpc('grp_envoyer', { p_g: group.id, p_lecon: l }); toast('Leçon envoyée ✅'); return open();
+      await sbRpc('grp_envoyer', { p_g: group.id, p_lecon: l }); toast('Leçon envoyée ✅'); q('#grpPick').style.display = 'none'; return open();
     }
     if (a === 'add') {
       const m = messages.find(x => String(x.id) === id);
@@ -3593,33 +3616,215 @@ document.addEventListener('keydown', (e) => {
     if (a === 'invite') { await sbRpc('grp_ajouter', { p_membres: checked(), p_g: group.id }); await open(true); return watch(); }
     if (!confirm('Confirmer ?')) return;
     await sbRpc('grp_retirer', { p_g: group.id, p_membre: a === 'kick' ? id : null });
-    if (a === 'leave') return list();
+    if (a === 'leave') { close(); return refresh(); }
     await open(true); watch();
   }
+
+  // Les groupes apparaissent dans la liste d'amis, avec une pastille violette
+  const main = document.getElementById('main');
+  function inject() {
+    const search = document.getElementById('amiFind');
+    if (!search || document.getElementById('grpNew')) return;
+    const list = search.nextElementSibling;
+    list.insertAdjacentHTML('afterbegin', `<button class="row" id="grpNew" data-grp="new"><i style="background:#7c4dff">＋</i><span><b>Nouveau groupe</b></span></button>`
+      + groups.map(g => `<button class="row" data-grp="open" data-id="${g.id}" style="background:rgba(124,77,255,.14)"><i style="background:#7c4dff">👥</i><span><b style="color:#a98bff">${esc(g.nom)}</b><small>Groupe</small></span></button>`).join(''));
+  }
+  async function refresh() {
+    try { groups = await sbRpc('grp_liste'); } catch (e) { toast(e.message, 4500); }
+    document.getElementById('grpNew')?.parentElement.querySelectorAll('[data-grp]').forEach(x => x.remove());
+    inject();
+  }
+  let loaded = 0;
+  new MutationObserver(() => {
+    if (!document.getElementById('amiFind')) return;
+    inject();
+    if (Date.now() - loaded > 15000) { loaded = Date.now(); refresh(); }
+  }).observe(main, { childList: true });
 
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-grp]');
     if (!b || b.disabled) return;
-    if (b.dataset.grp === 'start') {
-      el = document.createElement('div');
-      el.className = 'sheet';
-      el.innerHTML = '<div class="grp" style="height:92%;overflow-y:auto">Chargement…</div>';
-      document.body.appendChild(el);
-    }
     b.disabled = true;
-    try { await (b.dataset.grp === 'start' ? list() : act(b)); }
-    catch (err) { toast(err.message, 4500); if (b.dataset.grp === 'start') close(); }
+    try { await act(b); }
+    catch (err) { toast(err.message, 4500); }
+    finally { b.disabled = false; }
+  });
+})();
+</script>
+<script>
+/* ===== ADMINISTRATION ===== */
+(function () {
+  let me = null, users = [], el = null, checked = 0;
+  const btn = (label, act, id = '') => `<button class="ghost" data-adm="${act}" data-id="${esc(String(id))}">${label}</button>`;
+  const show = (html) => { el.firstChild.innerHTML = html; el.firstChild.scrollTop = 0; };
+  const rate = (u) => u.total ? Math.round(100 * u.bons / u.total) : 0;
+
+  function list() {
+    show(`${btn('✕ Fermer', 'close')}<h3>🛡️ Administration</h3><p>${users.length} utilisateur(s)</p>
+      ${me.principal ? '<p>Mon nom affiché</p>' + btn('admin', 'alias', 1) + btn('user 00000000', 'alias', 0) : ''}
+      ${me.droits.includes('voir') ? btn('🏆 Classement complet', 'rank') : ''}
+      <input type="text" id="admFind" placeholder="Rechercher (nom ou e-mail)">
+      ${users.map(u => `<button class="ghost adm-user" data-adm="user" data-id="${esc(u.id)}" data-q="${esc((u.nom + ' ' + (u.compte?.['e-mail'] || '')).toLowerCase())}">${esc(u.nom || '?')}${u.admin ? ' 🛡️' : ''}${u.statut ? ' 🚫' : ''}</button>`).join('')}`);
+    el.querySelector('#admFind').oninput = (e) => el.querySelectorAll('.adm-user').forEach(b => b.style.display = b.dataset.q.includes(e.target.value.toLowerCase()) ? '' : 'none');
+  }
+
+  function rank() {
+    const sorted = [...users].sort((a, b) => b.bons - a.bons || rate(b) - rate(a));
+    show(`${btn('‹ Retour', 'list')}<h3>🏆 Classement</h3><p>Selon les bonnes réponses déclarées par les téléphones.</p>
+      ${sorted.map((u, i) => `<p><b>${i + 1}. ${esc(u.nom)}</b> : ${u.bons} bonnes réponses · ${u.quiz} quiz · ${rate(u)} %</p>`).join('')}`);
+  }
+
+  function user(id) {
+    const u = users.find(x => x.id === id);
+    const lines = (o) => Object.entries(o || {}).map(([k, v]) => `<p><b>${esc(k)} :</b> ${esc(String(v ?? '—'))}</p>`).join('');
+    const self = id === sbUser().id, main = u.num === 0;
+    show(`${btn('‹ Retour', 'list')}<h3>${esc(u.nom)}</h3><p>${u.admin ? 'Administrateur' : 'Utilisateur'}${u.statut ? ' · ' + esc(u.statut) : ''}</p>
+      ${lines(u.compte)}${lines(u.fiche)}${u.compte ? `<p><b>Progression :</b> ${u.quiz} quiz, ${u.bons}/${u.total} (${rate(u)} %)</p>` : ''}
+      ${!self && me.droits.includes('contacter') ? btn('💬 Contacter', 'contact', id) : ''}
+      ${!main && !self && me.droits.includes('moderer') && (!u.admin || me.principal) ? btn('⛔ Bloquer (messages et IA)', 'bloque', id) + btn('🔨 Bannir', 'banni', id) + btn('✅ Réactiver', 'actif', id) : ''}
+      ${!main && me.principal ? `<h3>Droits d’administrateur</h3>${[['voir', 'Voir les informations et le classement'], ['moderer', 'Bloquer et bannir'], ['contacter', 'Contacter tout le monde']]
+        .map(([k, l]) => `<label style="display:block"><input type="checkbox" value="${k}" ${u.droits.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}
+        ${btn(u.admin ? 'Mettre à jour les droits' : 'Nommer administrateur', 'name', id)}${u.admin ? btn('Retirer le rôle admin', 'unname', id) : ''}` : ''}`);
+  }
+
+  async function load() { me = await sbRpc('admin_moi'); if (me.admin) users = me.droits.length ? await sbRpc('admin_liste') : []; }
+
+  async function act(a, id) {
+    if (a === 'close') { el.remove(); el = null; return; }
+    if (a === 'open') {
+      el = document.createElement('div');
+      el.style.cssText = 'position:fixed;inset:0;z-index:46;background:var(--bg);';
+      el.innerHTML = '<div style="height:100%;max-width:640px;margin:auto;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px">Chargement…</div>';
+      document.body.appendChild(el);
+      await load(); return list();
+    }
+    if (a === 'list') return list();
+    if (a === 'rank') return rank();
+    if (a === 'user') return user(id);
+    if (a === 'alias') { await sbRpc('admin_alias', { p_alias: id === '1' }); await load(); return list(); }
+    if (a === 'contact') { await sbRpc('admin_contacter', { p_user: id }); el.remove(); el = null; return toast('Contact ajouté : ouvre la conversation dans Amis.'); }
+    if (!confirm('Confirmer ?')) return;
+    if (a === 'name' || a === 'unname') await sbRpc('admin_nommer', { p_user: id, p_admin: a === 'name', p_droits: [...el.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value) });
+    else await sbRpc('admin_sanction', { p_user: id, p_action: a });
+    await load(); toast('Fait ✅'); user(id);
+  }
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-adm]');
+    if (!b || b.disabled) return;
+    b.disabled = true;
+    try { await act(b.dataset.adm, b.dataset.id); }
+    catch (err) { toast(err.message, 4500); }
     finally { b.disabled = false; }
   });
 
-  // Ajoute le bouton en haut de la liste d'amis, sans toucher au reste de l'écran Amis
-  const main = document.getElementById('main');
-  new MutationObserver(() => {
+  // Entrée « Administration » dans la liste d'amis, pour les administrateurs seulement
+  new MutationObserver(async () => {
     const search = document.getElementById('amiFind');
-    if (search && !document.getElementById('grpStart')) {
-      search.insertAdjacentHTML('beforebegin', '<button class="ghost" id="grpStart" data-grp="start">👥 Mes groupes</button>');
+    if (!search || document.getElementById('admOpen')) return;
+    if (Date.now() - checked > 30000) { checked = Date.now(); try { me = await sbRpc('admin_moi'); } catch (e) { me = null; } }
+    if (me?.admin && !document.getElementById('admOpen') && search.isConnected) search.insertAdjacentHTML('beforebegin', '<button class="ghost" id="admOpen" data-adm="open">🛡️ Administration</button>');
+  }).observe(document.getElementById('main'), { childList: true });
+
+  // Envoie le total des quiz pour le classement
+  let sent = '';
+  setInterval(() => {
+    if (!window.sbUser || !sbUser() || !window.getProgress) return;
+    const h = getProgress(), v = { p_quiz: h.length, p_bons: h.reduce((n, x) => n + x.c, 0), p_total: h.reduce((n, x) => n + x.t, 0) };
+    const key = sbUser().id + JSON.stringify(v);
+    if (key !== sent) { sent = key; sbRpc('score_envoyer', v).catch(() => { sent = ''; }); }
+  }, 20000);
+})();
+</script>
+<script>
+/* ===== MESSAGES AUX ADMINS ET TOP 100 ===== */
+(function () {
+  let el = null, admin = false, box = [], filter = { order: 'recent', state: 'tous', text: '' }, checked = 0;
+  const btn = (label, act, id = '') => `<button class="ghost" data-sup="${act}" data-id="${esc(String(id))}">${label}</button>`;
+  const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  function screen(html) {
+    if (!el) {
+      el = document.createElement('div');
+      el.style.cssText = 'position:fixed;inset:0;z-index:45;background:var(--bg);';
+      el.innerHTML = '<div style="height:100%;max-width:640px;margin:auto;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px"></div>';
+      document.body.appendChild(el);
     }
-  }).observe(main, { childList: true });
+    el.firstChild.innerHTML = btn('‹ Retour', 'close') + html;
+  }
+
+  async function write() {
+    const mine = await sbRpc('support_miens');
+    screen(`<h3>🛡️ Groupe des administrateurs</h3><p>Seuls les administrateurs lisent ton message. 1 message par jour.</p>
+      ${mine.map(m => `<div class="msg user">${esc(m.texte)}<span class="meta">${date(m.cree_le)}${m.traite ? ' · traité ✓' : ''}</span></div>`).join('')}
+      <textarea id="supText" maxlength="1500" rows="6" placeholder="Ton message (1500 caractères max.)"></textarea>${btn('➤ Envoyer', 'send')}`);
+  }
+
+  function rows() {
+    const list = box.filter(m => (filter.state === 'tous' || m.traite === (filter.state === 'traites'))
+      && (m.nom + ' ' + m.texte).toLowerCase().includes(filter.text.toLowerCase()));
+    list.sort((a, b) => filter.order === 'nom' ? a.nom.localeCompare(b.nom) || b.id - a.id : filter.order === 'ancien' ? a.id - b.id : b.id - a.id);
+    return list.map(m => `<div class="card"><b>${esc(m.nom)}</b><small>${date(m.cree_le)}</small><p style="white-space:pre-wrap">${esc(m.texte)}</p>
+      ${btn(m.traite ? '↩️ Marquer non traité' : '✅ Marquer traité', 'done', m.id)}${btn('💬 Contacter', 'contact', m.de)}</div>`).join('') || '<p>Aucun message.</p>';
+  }
+  async function inbox() {
+    box = await sbRpc('support_boite');
+    const select = (k, opts) => `<select data-supf="${k}">${opts.map(([v, t]) => `<option value="${v}" ${filter[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    screen(`<h3>📥 Messages des utilisateurs</h3>${select('order', [['recent', 'Plus récents'], ['ancien', 'Plus anciens'], ['nom', 'Par utilisateur']])}
+      ${select('state', [['tous', 'Tous'], ['attente', 'Non traités'], ['traites', 'Traités']])}
+      <input type="text" data-supf="text" placeholder="Rechercher" value="${esc(filter.text)}"><div id="supRows">${rows()}</div>`);
+  }
+  const onFilter = (e) => {
+    const k = e.target.dataset && e.target.dataset.supf;
+    if (k) { filter[k] = e.target.value; document.getElementById('supRows').innerHTML = rows(); }
+  };
+  document.addEventListener('input', onFilter);
+  document.addEventListener('change', onFilter);
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-sup]');
+    if (!b || b.disabled) return;
+    const { sup: a, id } = b.dataset;
+    b.disabled = true;
+    try {
+      if (a === 'close') { el.remove(); el = null; }
+      if (a === 'write') await write();
+      if (a === 'inbox') await inbox();
+      if (a === 'send') {
+        const t = document.getElementById('supText').value.trim();
+        if (t) { await sbRpc('support_envoyer', { p_texte: t }); toast('Message envoyé ✅'); await write(); }
+      }
+      if (a === 'done') { const m = box.find(x => String(x.id) === id); await sbRpc('support_traiter', { p_id: m.id, p_traite: !m.traite }); await inbox(); }
+      if (a === 'contact') { await sbRpc('admin_contacter', { p_user: id }); toast('Contact ajouté : ouvre la conversation dans Amis.'); }
+    } catch (err) { toast(err.message, 4500); }
+    finally { b.disabled = false; }
+  });
+
+  // Entrée dans la liste d'amis : boîte de réception (admin) ou envoi d'un message (utilisateur)
+  async function contactRow() {
+    const search = document.getElementById('amiFind');
+    if (!search || document.getElementById('supRow')) return;
+    if (Date.now() - checked > 30000) { checked = Date.now(); try { admin = (await sbRpc('admin_moi')).admin; } catch (e) { checked = 0; return; } }
+    if (!search.isConnected || document.getElementById('supRow')) return;
+    search.insertAdjacentHTML('beforebegin', `<button class="row" id="supRow" data-sup="${admin ? 'inbox' : 'write'}" style="flex-shrink:0"><i style="background:#f59e0b">${admin ? '📥' : '🛡️'}</i>
+      <span><b style="color:#f59e0b">${admin ? 'Messages des utilisateurs' : 'Groupe des administrateurs'}</b><small>${admin ? 'Trier et traiter' : '1 message par jour'}</small></span></button>`);
+  }
+  new MutationObserver(contactRow).observe(document.getElementById('main'), { childList: true });
+
+  // Top 100, placé juste après la progression
+  async function top100() {
+    const prog = document.querySelector('.prog');
+    if (!prog || prog.parentElement.querySelector('#topCard') || !window.sbUser || !sbUser()) return;
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.id = 'topCard';
+    card.innerHTML = '<h3>🏆 Top 100</h3><p>Chargement…</p>';
+    prog.after(card);
+    try {
+      const list = await sbRpc('classement');
+      card.innerHTML = '<h3>🏆 Top 100</h3>' + (list.map(u => `<p ${u.moi ? 'style="color:var(--accent);font-weight:700"' : ''}>${u.rang}. ${esc(u.nom)}${u.moi ? ' (toi)' : ''} : ${u.bons} bonnes réponses · ${u.total ? Math.round(100 * u.bons / u.total) : 0} %</p>`).join('') || '<p>Aucun score pour le moment.</p>');
+    } catch (e) { card.innerHTML = '<h3>🏆 Top 100</h3><p>Classement indisponible.</p>'; }
+  }
+  new MutationObserver(top100).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
 </body>
