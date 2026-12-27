@@ -2372,6 +2372,16 @@ document.addEventListener('keydown', (e) => {
     }
     const show = { gen: [1], ai: [0, 2], study: [3], adv: [4] }[section] || [];
     cards.forEach((c, i) => c.style.display = show.includes(i) ? '' : 'none');
+  if (section !== 'study') window.pedaOuverte = false;
+  else if (window.pedaBloquee?.() && !window.pedaOuverte) {
+    cards[3].style.display = 'none';
+    main.insertAdjacentHTML('beforeend', '<div class="card"><h3>🔒 Paramètres pédagogiques bloqués</h3><button type="button" class="primary">Déverrouiller</button></div>');
+    const bloc = main.lastElementChild;
+    bloc.querySelector('button').onclick = async () => {
+      if (!(await window.deverrouillerLocal())) return;
+      window.pedaOuverte = true; cards[3].style.display = ''; bloc.remove();
+    };
+  }
     if (section === 'ai') {
       const own = cards[2];
       own.innerHTML = `<details><summary>🔑 Utiliser ma propre clé API (facultatif)</summary>${own.innerHTML}</details>`;
@@ -2426,6 +2436,7 @@ document.addEventListener('keydown', (e) => {
   const chosen = () => localStorage.getItem('mescours_model') || 'auto';
 
   let adminDe = '', adminOui = false;
+  window.estAdminApp = () => estAdmin();
   async function estAdmin() {
     if (!session) return false;
     if (adminDe !== session.user.id) {
@@ -2494,6 +2505,14 @@ document.addEventListener('keydown', (e) => {
     await send('/rest/v1/fiches', 'POST', { user_id: session.user.id, donnees, publics }, 'resolution=merge-duplicates');
     await send('/rest/v1/profiles?user_id=eq.' + session.user.id, 'PATCH',
       { display_name: publics.includes('nom') ? donnees.nom : null }, 'return=minimal');
+  };
+  window.sbFonction = async (nom, corps) => {
+    await sbRpc('ami_mon_code'); // rafraîchit la session
+    const r = await fetch(URL_SB + '/functions/v1/' + nom, { method: 'POST', body: JSON.stringify(corps),
+      headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Service indisponible (' + r.status + ')');
+    return d;
   };
   window.sbRpc = async (name, args) => {
     if (!session) throw new Error('Connecte-toi');
@@ -2931,6 +2950,9 @@ document.addEventListener('keydown', (e) => {
       '<p><b>Messagerie et confort</b></p>' + coche([['auto', 'Actualisation automatique'], ['enter', 'Envoyer avec Entrée'], 
         ['brouillon', 'Garder les brouillons'], ['rapide', 'Réponses rapides (emojis)'], ['awake', 'Garder l’écran allumé']]) +
       `<p class="muted small">Stockage utilisé : ${Math.round(JSON.stringify(localStorage).length / 1024)} Ko</p><button class="ghost" data-reset>Réinitialiser les options d’affichage et de messagerie</button><button class="ghost" data-diag>Copier le diagnostic</button>`;
+  if (box) Promise.resolve(window.estAdminApp?.()).catch(() => false).then((adm) => {
+    if (!adm && box.isConnected && !box.querySelector('[data-verrou]')) box.insertAdjacentHTML('beforeend', '<p><b>Sécurité</b></p><button type="button" class="ghost" data-verrou>🔐 Paramètres de sécurité (mot de passe local)</button>');
+  });
   };
   document.addEventListener('change', (e) => { if (e.target.dataset && e.target.dataset.vis) visibilite.set(e.target.dataset.vis, e.target.checked); });
   document.addEventListener('change', (e) => {
@@ -3773,13 +3795,21 @@ document.addEventListener('keydown', (e) => {
     ['Gestionnaire', 'niveau 2 + bloquer, bannir et publier des annonces'], ['Superviseur', 'niveau 3 + modifier les quotas et lire le journal'], ['Principal', 'tous les droits, dont les niveaux des admins']];
   async function admins() {
     const niveaux = await sbRpc('admin_niveaux_liste');
+    const actives = await sbRpc('speciales_liste').catch(() => null);
     const de = (u) => u.num === 0 ? 5 : niveaux[u.id] || 3;
     page('🛡️ Gestion des admins', `${btn('🕘 Actions des administrateurs', 'journal')}
       <div class="card" style="flex-shrink:0"><h3>Niveaux d’autorisation</h3>${NIVEAUX.map(([t, d], i) => `<p><b>${i + 1}. ${t}</b> : ${d}</p>`).join('')}</div>
       ${users.filter(u => u.admin).map(u => `<div class="card" style="flex-shrink:0"><b>${esc(u.nom)}</b>${me.principal && u.num !== 0
         ? `<select data-niv="${esc(u.id)}">${NIVEAUX.slice(0, 4).map(([t], i) => `<option value="${i + 1}" ${de(u) === i + 1 ? 'selected' : ''}>${i + 1}. ${t}</option>`).join('')}</select>${btn('Enregistrer le niveau', 'niveau', u.id)}`
-        : `<p>Niveau ${de(u)} : ${NIVEAUX[de(u) - 1][0]}</p>`}</div>`).join('')}
+        : `<p>Niveau ${de(u)} : ${NIVEAUX[de(u) - 1][0]}</p>`}${actives ? special(u, actives) : ''}</div>`).join('')}
       <p class="muted small">Pour ajouter un admin : Utilisateurs → sa fiche → Nommer administrateur.</p>`);
+  }
+  const DROITS = { nommer: 'Nommer des admins', moderer: 'Bloquer et bannir', annonces: 'Publier des annonces', quotas: 'Modifier les quotas', journal: 'Lire le journal' };
+  function special(u, actives) {
+    const l = actives.filter(x => x.user_id === u.id).map(x => `<p class="small">⏳ ${DROITS[x.droit]} jusqu’au ${new Date(x.fin).toLocaleString('fr-FR')}${me.principal ? ' ' + btn('Retirer', 'spoff', u.id + '|' + x.droit) : ''}</p>`).join('');
+    if (!me.principal || u.num === 0) return l;
+    return l + `<p class="muted small">Autorisation spéciale</p><select data-spd="${esc(u.id)}">${Object.entries(DROITS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
+      <select data-sph="${esc(u.id)}"><option value="1">1 heure</option><option value="24">24 heures</option><option value="168">7 jours</option></select>${btn('⏳ Accorder', 'spon', u.id)}`;
   }
   async function journal() {
     const l = await sbRpc('journal_lire');
@@ -3807,12 +3837,13 @@ document.addEventListener('keydown', (e) => {
     show(`${btn(direct ? '✕ Fermer' : '‹ Retour', direct ? 'close' : 'list')}<h3>${esc(u.nom)}</h3><p>${u.admin ? 'Administrateur' : 'Utilisateur'}${u.statut ? ' · ' + esc(u.statut) : ''}</p>
       ${lines(u.compte)}${lines(u.fiche)}${u.admin ? '' : `<p><b>Classement :</b> ${classes().findIndex(x => x.id === id) + 1} sur ${classes().length}</p>`}${u.compte ? `<p><b>Progression :</b> ${u.quiz} quiz, ${u.bons}/${u.total} (${rate(u)} %)</p>` : ''}
       ${!self && me.droits.includes('contacter') ? btn('💬 Contacter', 'contact', id) : ''}
-      ${!main && !self && me.droits.includes('moderer') && (!u.admin || me.principal) ? btn('⛔ Bloquer (messages et IA)', 'bloque', id) + btn('🔨 Bannir', 'banni', id) + btn('✅ Réactiver', 'actif', id) : ''}
+      ${!main && !self && (me.droits.includes('moderer') || (me.speciales?.includes('moderer') && !u.admin)) && (!u.admin || me.principal) ? btn('⛔ Bloquer (messages et IA)', 'bloque', id) + btn('🔨 Bannir', 'banni', id) + btn('✅ Réactiver', 'actif', id) : ''}
+      ${!me.principal && !u.admin && me.speciales?.includes('nommer') ? btn('⏳ Nommer administrateur (autorisation spéciale)', 'nomsp', id) : ''}
       ${!main && me.principal ? `<h3>Rôle d’administrateur</h3>
         ${btn('Nommer administrateur', 'name', id)}${u.admin ? btn('Retirer le rôle admin', 'unname', id) : ''}` : ''}`);
   }
 
-  async function load() { me = await sbRpc('admin_moi'); if (me.admin) users = me.droits.length ? await sbRpc('admin_liste') : []; }
+  async function load() { me = await sbRpc('admin_moi'); if (me.admin) me.speciales = await sbRpc('mes_autorisations').catch(() => []); if (me.admin) users = me.droits.length ? await sbRpc('admin_liste') : []; }
 
   async function act(a, id) {
     if (a === 'close') { el.remove(); el = null; direct = false; return; }
@@ -3830,10 +3861,25 @@ document.addEventListener('keydown', (e) => {
     if (a === 'forfaits') return forfaits();
     if (a === 'quotas') return quotas();
     if (a === 'admins') return admins();
-    if (a === 'securite') return page('🔐 Paramètres de sécurité', `<p>Code demandé pour ouvrir Administration.</p>
-      ${btn('📱 Code local (cet appareil)', 'codelocal')}${btn('☁️ Code en ligne (obligatoire pour les actions de niveau 3)', 'codeligne')}`);
+    if (a === 'biol') { await empreinteEnLigne(); return menu(); }
+    if (a === 'securite') return page('🔐 Paramètres de sécurité', `<h3>📱 Mot de passe local</h3><p class="muted small">Protège cet appareil et l’entrée dans Administration.</p>
+      <button class="ghost" data-verrou>🔒 Empreinte, visage, schéma, mot de passe</button>${btn('📱 Code local (cet appareil)', 'codelocal')}${localStorage.getItem(cleCode()) ? btn('🔓 Désactiver le code local', 'codeoff') : ''}
+      <h3>🌐 Mot de passe en ligne</h3><p class="muted small">Demandé avant les actions de niveau 3 et plus, et avant de nommer un admin ou d’accorder ce pouvoir.</p>${btn(localStorage.getItem('mescours_bio_ligne_' + sbUser().id) ? '👆 Retirer l’empreinte en ligne' : '👆 Activer l’empreinte / le visage en ligne', 'biol')}${btn('☁️ Code en ligne (obligatoire pour les actions de niveau 3)', 'codeligne')}`);
+    if (a === 'codeoff') {
+      const c = await demanderCode('Code local actuel');
+      if (!c) return;
+      if (await empreinte(c) !== localStorage.getItem(cleCode())) return toast('Code incorrect.');
+      localStorage.removeItem(cleCode());
+      toast('Code local désactivé ✅'); return menu();
+    }
     if (a === 'codelocal' || a === 'codeligne') { await creerCode(a === 'codeligne'); return; }
     if (a === 'journal') return journal();
+    if (a === 'spon') {
+      await sbRpc('speciale_accorder', { p_user: id, p_droit: el.querySelector(`[data-spd="${id}"]`).value, p_heures: Number(el.querySelector(`[data-sph="${id}"]`).value) });
+      toast('Autorisation accordée ✅'); return admins();
+    }
+    if (a === 'spoff') { const [u, d] = id.split('|'); await sbRpc('speciale_accorder', { p_user: u, p_droit: d, p_heures: 0 }); return admins(); }
+    if (a === 'nomsp') { await sbRpc('nommer_delegue', { p_user: id }); await load(); toast('Admin nommé ✅'); return user(id); }
     if (a === 'niveau') {
       const n = Number(el.querySelector(`[data-niv="${id}"]`).value);
       await sbRpc('admin_nommer', { p_user: id, p_admin: true, p_droits: n >= 3 ? ['voir', 'contacter', 'moderer'] : n === 2 ? ['voir', 'contacter'] : ['voir'] });
@@ -4285,20 +4331,29 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-ia
 /* ===== CODES DE SÉCURITÉ ===== */
 function demanderCode(titre, longueurs = [4, 6, 8], masque = true) {
   return new Promise((fin) => {
-    const v = document.createElement('div');
-    v.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px';
-    v.innerHTML = `<form class="card" style="width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px"><b></b>
-      <input type="${masque ? 'password' : 'text'}" inputmode="numeric" autocomplete="${masque ? 'off' : 'one-time-code'}" maxlength="8">
-      <button class="primary">Valider</button><button type="button" class="ghost">Annuler</button></form>`;
-    v.querySelector('b').textContent = titre;
+    const v = document.createElement('div'), max = Math.max(...longueurs);
+    const tactile = matchMedia('(pointer: coarse)').matches;
+    v.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.7);display:flex;overflow-y:auto;padding:16px';
+    v.innerHTML = `<form class="card saisie" role="dialog" aria-modal="true" novalidate><h3></h3>
+      <p class="muted small">Code de ${longueurs.join(', ')} chiffres</p>
+      <input type="${masque ? 'password' : 'text'}" aria-label="Code" inputmode="${masque && tactile ? 'none' : 'numeric'}" autocomplete="${masque ? 'off' : 'one-time-code'}" maxlength="${max}">
+      <div class="pave">${[1,2,3,4,5,6,7,8,9,'C',0,'⌫'].map(k => `<button type="button" class="ghost" data-k="${k}" aria-label="${k === 'C' ? 'Tout effacer' : k === '⌫' ? 'Effacer un chiffre' : k}">${k}</button>`).join('')}</div>
+      <button class="primary">Valider</button><button type="button" class="ghost" data-non>Annuler</button></form>`;
+    v.querySelector('h3').textContent = titre;
     const champ = v.querySelector('input'), sortir = (x) => { v.remove(); fin(x); };
+    v.querySelector('.pave').onclick = (e) => {
+      const k = e.target.closest('[data-k]')?.dataset.k;
+      if (!k) return;
+      champ.value = k === 'C' ? '' : k === '⌫' ? champ.value.slice(0, -1) : (champ.value + k).slice(0, max);
+    };
     v.querySelector('form').onsubmit = (e) => {
       e.preventDefault();
       const c = champ.value.trim();
       if (!/^\d+$/.test(c) || !longueurs.includes(c.length)) return toast('Code de ' + longueurs.join('/') + ' chiffres.');
       sortir(c);
     };
-    v.querySelector('.ghost').onclick = () => sortir('');
+    v.onkeydown = (e) => { if (e.key === 'Escape') sortir(''); };
+    v.querySelector('[data-non]').onclick = () => sortir('');
     document.body.appendChild(v); champ.focus();
   });
 }
@@ -4348,13 +4403,16 @@ async function creerCode(enLigne) {
 /* Vérification avant chaque action de niveau 3, puis alertes à l'admin principal */
 (function () {
   const appel = window.sbRpc;
+  let verifie = 0;
   window.sbRpc = async (name, args) => {
-    if (['admin_sanction', 'annonce_envoyer', 'annonce_supprimer'].includes(name)) {
+    if (['admin_sanction', 'annonce_envoyer', 'annonce_supprimer', 'quota_reinitialiser', 'admin_nommer', 'admin_niveau_definir', 'nommer_delegue'].includes(name)
+        || (name === 'speciale_accorder' && args?.p_heures > 0)) {
       let etat = null;
       try { etat = await appel('code_etat'); } catch (e) { if (!sansSql(e)) throw e; }
-      if (etat) {
+      if (etat && !(name === 'admin_niveau_definir' && Date.now() - verifie < 15000)) {
         if (!etat.existe) throw new Error('Crée d’abord ton code en ligne : Administration → Paramètres de sécurité.');
         if (!(await verifierEnLigne('Confirme ton identité'))) throw new Error('Action annulée.');
+        verifie = name === 'admin_nommer' ? Date.now() : 0;
       }
     }
     return appel(name, args);
@@ -4375,6 +4433,264 @@ async function creerCode(enLigne) {
   document.addEventListener('click', (e) => {
     if (e.target.closest('#admOpen') && window.Notification && Notification.permission === 'default') Notification.requestPermission();
   });
+})();
+</script>
+<script>
+/* ===== VERROUILLAGE : empreinte / visage, schéma, mot de passe ===== */
+(function () {
+  const KEY = 'mescours_verrou';
+  const lire = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+  const ecrire = (c) => localStorage.setItem(KEY, JSON.stringify(c));
+  const b64 = (o) => btoa(String.fromCharCode(...new Uint8Array(o)));
+  const octets = (t) => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  const alea = (n) => crypto.getRandomValues(new Uint8Array(n));
+  async function hacher(secret, sel) {
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveBits']);
+    return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: octets(sel), iterations: 100000 }, k, 256));
+  }
+  const sceller = async (secret) => { const sel = b64(alea(16)); return { sel, h: await hacher(secret, sel) }; };
+  const juste = async (secret, x) => !!x && await hacher(secret, x.sel) === x.h;
+  function ecran(z) {
+    const v = document.createElement('div');
+    v.style.cssText = `position:fixed;inset:0;z-index:${z};background:var(--bg);overflow-y:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px`;
+    document.body.appendChild(v);
+    return v;
+  }
+  const bouton = (v, texte, action) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ghost'; b.style.maxWidth = '300px'; b.textContent = texte; b.onclick = action;
+    v.appendChild(b); return b;
+  };
+  const titre = (v, t) => { const h = document.createElement('h3'); h.textContent = t; v.appendChild(h); };
+
+  function grille(v, fini) {
+    const g = document.createElement('div');
+    g.style.cssText = 'display:grid;grid-template-columns:repeat(3,64px);gap:28px;touch-action:none;user-select:none';
+    for (let i = 0; i < 9; i++) g.insertAdjacentHTML('beforeend', `<div data-pt="${i}" style="width:64px;height:64px;border-radius:50%;border:3px solid var(--border);display:grid;place-items:center;font-weight:700"></div>`);
+    let trace = [], actif = false;
+    const ajouter = (e) => {
+      const p = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-pt]');
+      if (!p || !g.contains(p) || trace.includes(p.dataset.pt)) return;
+      trace.push(p.dataset.pt); p.style.background = 'var(--accent)'; p.textContent = trace.length;
+    };
+    const vider = () => { trace = []; g.querySelectorAll('[data-pt]').forEach(p => { p.style.background = ''; p.textContent = ''; }); };
+    g.onpointerdown = (e) => { vider(); actif = true; g.setPointerCapture(e.pointerId); ajouter(e); };
+    g.onpointermove = (e) => { if (actif) ajouter(e); };
+    g.onpointerup = () => { actif = false; const t = trace.join(''); vider(); if (t.length < 4) return toast('Relie au moins 4 points.'); fini(t); };
+    g.onpointercancel = () => { actif = false; vider(); };
+    v.appendChild(g);
+  }
+  function champ(v, texte, fini) {
+    const f = document.createElement('form');
+    f.className = 'saisie';
+    f.innerHTML = `<input type="password" autocomplete="off" aria-label="Mot de passe" placeholder="Mot de passe" enterkeyhint="done"><button class="primary">${texte}</button>`;
+    f.onsubmit = (e) => { e.preventDefault(); fini(f.querySelector('input').value); };
+    v.appendChild(f);
+  }
+  async function biometrie(id) {
+    await navigator.credentials.get({ publicKey: { challenge: alea(32), timeout: 60000, userVerification: 'required',
+      allowCredentials: [{ type: 'public-key', id: octets(id) }] } });
+  }
+
+  /* Déverrouillage : n'importe quelle méthode activée convient */
+  let attente = null;
+  function deverrouiller(annulable) {
+    if (attente) return attente;
+    const c = lire();
+    if (!c.schema && !c.mdp) return Promise.resolve(true);
+    let echecs = 0, pause = 0;
+    attente = new Promise((fin) => {
+      const v = ecran(70), ouvrir = (ok) => { v.remove(); attente = null; fin(ok); };
+      const essayer = async (secret, x) => {
+        if (Date.now() < pause) return toast('Patiente 30 secondes.');
+        if (await juste(secret, x)) return ouvrir(true);
+        if (++echecs % 5 === 0) pause = Date.now() + 30000;
+        toast('Incorrect.');
+      };
+      titre(v, annulable ? '🔒 Mot de passe local' : '🔒 Application verrouillée');
+      if (c.bio) {
+        const empreinteOu = () => biometrie(c.bio).then(() => ouvrir(true)).catch(() => toast('Non reconnu : utilise une autre méthode.'));
+        bouton(v, '👆 Empreinte ou visage', empreinteOu);
+      }
+      if (c.schema) grille(v, (t) => essayer(t, c.schema));
+      if (c.mdp) champ(v, 'Déverrouiller', (t) => essayer(t, c.mdp));
+      if (annulable) bouton(v, 'Annuler', () => ouvrir(false));
+      else bouton(v, 'Oublié ? Se déconnecter', () => {
+        if (!confirm('Tu seras déconnecté et le verrouillage sera retiré. Continuer ?')) return;
+        const b = document.createElement('button'); b.dataset.auth = 'logout'; document.body.appendChild(b); b.click(); b.remove();
+        localStorage.removeItem(KEY); ouvrir(false);
+      });
+    });
+    return attente;
+  }
+
+  window.pedaBloquee = () => { const c = lire(); return !!(c.peda && (c.schema || c.mdp)); };
+  window.deverrouillerLocal = () => deverrouiller(true);
+
+  /* Réglages du verrouillage */
+  async function reglages() {
+    if (!(await deverrouiller(true))) return;
+    const v = ecran(65);
+    const adm = await Promise.resolve(window.estAdminApp?.()).catch(() => false);
+    const dessiner = () => {
+      const c = lire();
+      v.innerHTML = '';
+      titre(v, '🔒 Verrouillage');
+      const changer = (k, val) => { const n = lire(); if (val) n[k] = val; else delete n[k]; if (!n.schema && !n.mdp) { delete n.app; delete n.admin; delete n.bio; } ecrire(n); dessiner(); };
+      bouton(v, c.schema ? '✅ Schéma : retirer' : 'Créer un schéma', () => {
+        if (c.schema) return changer('schema');
+        let premier = '';
+        const e = ecran(68), dire = (t) => { e.innerHTML = ''; titre(e, t); grille(e, suite); bouton(e, 'Annuler', () => e.remove()); };
+        const suite = async (t) => {
+          if (!premier) { premier = t; return dire('Refais le même schéma'); }
+          if (t !== premier) { premier = ''; return dire('Différent : recommence'); }
+          e.remove(); changer('schema', await sceller(t));
+        };
+        dire('Dessine ton schéma');
+      });
+      bouton(v, c.mdp ? '✅ Mot de passe : retirer' : 'Créer un mot de passe', () => {
+        if (c.mdp) return changer('mdp');
+        let premier = '';
+        const e = ecran(68), dire = (t) => { e.innerHTML = ''; titre(e, t); champ(e, 'Valider', suite); bouton(e, 'Annuler', () => e.remove()); };
+        const suite = async (t) => {
+          if (t.length < 6) return toast('6 caractères minimum.');
+          if (!premier) { premier = t; return dire('Confirme le mot de passe'); }
+          if (t !== premier) { premier = ''; return dire('Différent : recommence'); }
+          e.remove(); changer('mdp', await sceller(t));
+        };
+        dire('Nouveau mot de passe');
+      });
+      bouton(v, c.bio ? '✅ Empreinte / visage : retirer' : 'Activer l’empreinte / le visage', async () => {
+        if (c.bio) return changer('bio');
+        if (!c.schema && !c.mdp) return toast('Crée d’abord un schéma ou un mot de passe de secours.');
+        try {
+          const cred = await navigator.credentials.create({ publicKey: { challenge: alea(32), rp: { name: 'Mes Cours' },
+            user: { id: alea(16), name: 'Mes Cours', displayName: 'Mes Cours' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 60000 } });
+          changer('bio', b64(cred.rawId));
+        } catch (e) { toast('Empreinte / visage indisponible sur ce navigateur ou cet appareil.', 4500); }
+      });
+      [['app', 'Verrouiller toute l’application'], ['admin', 'Verrouiller l’Administration'], ['peda', 'Bloquer les paramètres pédagogiques']].filter(([k]) => adm || k !== 'admin').forEach(([k, t]) =>
+        bouton(v, (c[k] ? '✅ ' : '⬜ ') + t, () => { if (!c.schema && !c.mdp) return toast('Crée d’abord un schéma ou un mot de passe.'); changer(k, !c[k]); }));
+      bouton(v, 'Fermer', () => v.remove());
+    };
+    dessiner();
+  }
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-verrou]')) reglages(); });
+
+  const porteCode = porte;
+  porte = async () => (!lire().admin || await deverrouiller(true)) && porteCode();
+  let parti = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) parti = Date.now();
+    else if (lire().app && parti && Date.now() - parti > 60000) deverrouiller(false);
+  });
+  if (lire().app) deverrouiller(false);
+})();
+</script>
+<script>
+/* ===== EMPREINTE / VISAGE VÉRIFIÉS PAR LE SERVEUR (admins) ===== */
+const versOctets = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const versTexte = (o) => btoa(String.fromCharCode(...new Uint8Array(o))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const cleBio = () => 'mescours_bio_ligne_' + sbUser().id;
+const enJson = (c, champs) => ({ id: c.id, rawId: versTexte(c.rawId), type: c.type, clientExtensionResults: {},
+  response: Object.fromEntries(champs.filter(k => c.response[k]).map(k => [k, versTexte(c.response[k])])) });
+const codeSeul = verifierEnLigne;
+verifierEnLigne = async function (titre) {
+  if (localStorage.getItem(cleBio())) {
+    try {
+      const o = await sbFonction('passkey', { action: 'defi' });
+      const c = await navigator.credentials.get({ publicKey: { ...o, challenge: versOctets(o.challenge),
+        allowCredentials: o.allowCredentials.map(x => ({ ...x, id: versOctets(x.id) })) } });
+      await sbFonction('passkey', { action: 'verifier', reponse: enJson(c, ['clientDataJSON', 'authenticatorData', 'signature', 'userHandle']) });
+      return true;
+    } catch (e) { toast('Empreinte non validée : utilise ton code.', 3500); }
+  }
+  return codeSeul(titre);
+};
+async function empreinteEnLigne() {
+  if (localStorage.getItem(cleBio())) {
+    await sbFonction('passkey', { action: 'supprimer' });
+    localStorage.removeItem(cleBio());
+    return toast('Empreinte en ligne retirée.');
+  }
+  if (!(await sbRpc('code_etat')).existe) return toast('Crée d’abord ton code en ligne.', 4000);
+  if (!(await codeSeul('Code en ligne pour confirmer'))) return;
+  const o = await sbFonction('passkey', { action: 'inscrire' });
+  const c = await navigator.credentials.create({ publicKey: { ...o, challenge: versOctets(o.challenge), user: { ...o.user, id: versOctets(o.user.id) },
+    excludeCredentials: [] } });
+  await sbFonction('passkey', { action: 'enregistrer', reponse: enJson(c, ['clientDataJSON', 'attestationObject']) });
+  localStorage.setItem(cleBio(), '1');
+  toast('Empreinte en ligne activée ✅');
+}
+</script>
+<style>
+.saisie{width:100%;max-width:340px;margin:auto;display:flex;flex-direction:column;gap:10px;text-align:center}
+.saisie input{min-height:52px;font-size:22px;text-align:center}
+.saisie button,.voir-mdp{min-height:48px;font-size:16px}
+.pave{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pave button{min-height:56px;font-size:24px;margin:0;touch-action:manipulation}
+.saisie :focus-visible,.voir-mdp:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+<script>
+/* Bouton « Afficher » sous chaque champ de mot de passe */
+(function () {
+  const ajouter = () => document.querySelectorAll('input[type="password"]:not([data-oeil])').forEach((c) => {
+    c.dataset.oeil = '1';
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ghost voir-mdp'; b.textContent = '👁️ Afficher';
+    b.onclick = () => { const cache = c.type === 'password'; c.type = cache ? 'text' : 'password'; b.textContent = cache ? '🙈 Masquer' : '👁️ Afficher'; };
+    c.after(b);
+  });
+  new MutationObserver(ajouter).observe(document.body, { childList: true, subtree: true });
+  ajouter();
+})();
+</script>
+<script>
+/* ===== LANGUES : français, anglais, espagnol ===== */
+(function () {
+  const D = {"← Précédent": ["← Previous", "← Anterior"], "Suivant →": ["Next →", "Siguiente →"], "🔄 Retourner": ["🔄 Flip", "🔄 Girar"], "Valider": ["Confirm", "Confirmar"], "Annuler": ["Cancel", "Cancelar"], "Fermer": ["Close", "Cerrar"], "Partager": ["Share", "Compartir"], "📌 À revoir": ["📌 To review", "📌 Para repasar"], "↻ Refaire le quiz complet": ["↻ Retake the quiz", "↻ Repetir el cuestionario"], "📚 Retour à mes cours": ["📚 Back to my lessons", "📚 Volver a mis cursos"], "💬 Expliquer avec l'IA": ["💬 Explain with AI", "💬 Explicar con IA"], "✨ Générer la leçon + le quiz": ["✨ Generate lesson + quiz", "✨ Crear lección y cuestionario"], "＋ Nouvelle leçon": ["＋ New lesson", "＋ Nueva lección"], "✨ Modifier avec IA": ["✨ Edit with AI", "✨ Editar con IA"], "Titre de la leçon": ["Lesson title", "Título de la lección"], "Matière": ["Subject", "Materia"], "❓ Questions": ["❓ Questions", "❓ Preguntas"], "💾 Enregistrer la leçon": ["💾 Save lesson", "💾 Guardar lección"], "🎨 Apparence": ["🎨 Appearance", "🎨 Apariencia"], "Thème": ["Theme", "Tema"], "🔑 Configuration Multi-IA": ["🔑 AI settings", "🔑 Configuración de IA"], "🎓 Paramètres pédagogiques": ["🎓 Learning settings", "🎓 Ajustes pedagógicos"], "Niveau de difficulté": ["Difficulty", "Dificultad"], "Nombre de questions": ["Number of questions", "Número de preguntas"], "💾 Sauvegarde": ["💾 Backup", "💾 Copia de seguridad"], "👤 Mon compte": ["👤 My account", "👤 Mi cuenta"], "Se connecter": ["Sign in", "Iniciar sesión"], "🔑 Se connecter": ["🔑 Sign in", "🔑 Iniciar sesión"], "Se déconnecter": ["Sign out", "Cerrar sesión"], "Créer un compte": ["Create account", "Crear cuenta"], "Mot de passe": ["Password", "Contraseña"], "Mot de passe oublié ?": ["Forgot password?", "¿Olvidaste la contraseña?"], "Continuer avec Google": ["Continue with Google", "Continuar con Google"], "🎨 Général": ["🎨 General", "🎨 General"], "🛡️ Confidentialité": ["🛡️ Privacy", "🛡️ Privacidad"], "👤 Comptes et multi-IA": ["👤 Accounts and AI", "👤 Cuentas e IA"], "🧰 Fonctions avancées": ["🧰 Advanced features", "🧰 Funciones avanzadas"], "🔒 Politique de confidentialité": ["🔒 Privacy policy", "🔒 Política de privacidad"], "ℹ️ À propos": ["ℹ️ About", "ℹ️ Acerca de"], "‹ Tous les réglages": ["‹ All settings", "‹ Todos los ajustes"], "Déverrouiller": ["Unlock", "Desbloquear"], "👁️ Afficher": ["👁️ Show", "👁️ Mostrar"], "🙈 Masquer": ["🙈 Hide", "🙈 Ocultar"]};
+  const NOMS = { fr: 'Français', en: 'English', es: 'Español' };
+  let langue = 'fr';
+  try { langue = localStorage.getItem('mescours_langue') || 'fr'; } catch (e) {}
+  if (!NOMS[langue]) langue = 'fr';
+  const col = langue === 'en' ? 0 : 1;
+  document.documentElement.lang = langue;
+
+  function traduire(racine) {
+    if (langue === 'fr') return;
+    const w = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      const t = n.nodeValue.trim();
+      if (D[t] && !n.parentElement.closest('script,style,textarea,[contenteditable]')) n.nodeValue = n.nodeValue.replace(t, D[t][col]);
+    }
+    racine.querySelectorAll('[placeholder]').forEach((c) => { if (D[c.placeholder]) c.placeholder = D[c.placeholder][col]; });
+  }
+
+  function choix() {
+    const gen = document.getElementById('genBox');
+    if (!gen || gen.parentElement.querySelector('.choix-langue')) return;
+    const l = document.createElement('label');
+    l.className = 'choix-langue'; l.textContent = '🌍 Langage';
+    const sel = document.createElement('select');
+    Object.entries(NOMS).forEach(([k, v]) => sel.add(new Option(v, k, false, k === langue)));
+    sel.onchange = () => {
+      try { localStorage.setItem('mescours_langue', sel.value); location.reload(); }
+      catch (e) { toast('Impossible d’enregistrer la langue sur cet appareil.'); }
+    };
+    l.appendChild(sel); gen.before(l);
+  }
+
+  const maj = () => { choix(); traduire(document.body); };
+  new MutationObserver(maj).observe(document.body, { childList: true, subtree: true, characterData: true });
+  maj();
+
+  /* L'IA répond dans la langue choisie */
+  if (langue !== 'fr') {
+    const avant = aiText;
+    aiText = (req) => avant({ ...req, system: (req.system || '') + `\nIMPORTANT : rédige tout le contenu en ${langue === 'en' ? 'anglais' : 'espagnol'}. Ne traduis pas les clés JSON.` });
+  }
 })();
 </script>
 </body>
