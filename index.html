@@ -2,6 +2,16 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<script>
+// Certaines ouvertures de fichier (content://) bloquent le stockage : mémoire temporaire à la place
+(function () {
+  try { localStorage.getItem('x'); if (localStorage) return; } catch (e) {}
+  const m = new Map();
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (k) => m.has(k) ? m.get(k) : null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } } });
+  window.stockageBloque = true;
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b141a">
 <title>LeçonsQuiz</title>
@@ -390,6 +400,58 @@ body.big-touch .ghost, body.big-touch .primary{padding:18px !important;}
 .me-btn{width:48px; height:48px; flex:none; margin-left:8px; padding:0; border-radius:50%; overflow:hidden;
   border:2px solid var(--accent); background:var(--card2); font-size:1.7rem; line-height:1; cursor:pointer;}
 .me-btn img{width:100%; height:100%; object-fit:cover; display:block;}
+.fab{position:absolute;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;z-index:5}
+.fab button{width:56px;height:56px;border-radius:18px;border:0;background:var(--accent);color:var(--on-accent);font-size:28px;box-shadow:var(--shadow);cursor:pointer}
+.fab button+button{width:44px;height:44px;font-size:19px;background:var(--card2)}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 4px;background:none;border:0;border-bottom:1px solid var(--border);text-align:left;cursor:pointer}
+.row span{flex:1;min-width:0}.row small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row i,.wa-head i{width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-style:normal;font-weight:700;flex-shrink:0}
+.wa-head,.wa-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bg2);flex-shrink:0}
+.wa-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa-bar input{flex:1;min-width:0;border-radius:99px!important}
+body.compact .card{padding:10px;gap:6px}body.compact #main:not(.chat-mode){gap:8px}
+body.calm *{animation:none!important;transition:none!important}
+body.airy{line-height:1.8}
+.qr{background:#fff;padding:12px;border-radius:12px;display:block;margin:auto;width:220px;max-width:100%}
+video.cam{width:100%;border-radius:12px}
+.row i img,.wa-head i img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+#main img.avatar{cursor:pointer}
+.bigphoto{width:100%;max-width:420px;max-height:60vh;object-fit:contain;margin:auto;border-radius:16px}
+.plus{width:56px;height:56px;margin:4px auto;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:30px;cursor:pointer}
+.meta{display:block;text-align:right;font-size:11px;opacity:.75}.meta b.lu{color:#0b5cff}
+.jour{align-self:center;font-size:12px;color:var(--muted);background:var(--card);padding:2px 10px;border-radius:8px}
+body.gros .msg{font-size:1.12em}
+.prog{display:contents}body.sansProg .prog{display:none}
+body.sansReseau #netBadge{display:none}
+body.gauche .fab{left:16px;right:auto}
+body.icones .nav-item{font-size:0;padding:10px 2px}
+body.grille .menu{display:grid;grid-template-columns:1fr 1fr}
+body.grands .ghost,body.grands .primary{padding:18px 16px;font-size:1.08em}
+#mePanel{z-index:40}
+#mePanel>div{height:85dvh;overflow-y:auto;max-width:560px;margin:0 auto}
+#mePanel>div>*{flex-shrink:0}
+#mePanel .avatar{margin:0 auto}
+.onglets{display:flex;border-bottom:1px solid var(--border)}
+.onglets button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:10px 2px;color:var(--muted);font-weight:700;cursor:pointer}
+.onglets button.actif{color:var(--accent);border-bottom-color:var(--accent)}
+.mini{display:flex;gap:8px;justify-content:flex-end}.mini .ghost{width:auto;padding:7px 12px;font-size:.85em}
+body.sansAvatar .row i{display:none}body.sansRecherche #amiFind{display:none}body.sansHeure .meta{font-size:0}body.sansHeure .meta b{font-size:11px}
+#mePanel .avatar{cursor:pointer}.avatar.vide{display:grid;place-items:center;font-size:48px}
+.onglets{gap:14px}.onglets button{flex:1 1 auto;font-size:.88em;padding:12px 4px;white-space:nowrap}
+.mini .ghost[data-me="edit"]{padding:3px 10px;font-size:.72em;border-radius:10px}
+body.inverse #topbar{order:3;border-bottom:0;border-top:1px solid var(--border);padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+body.inverse #main{order:2}
+body.inverse #bottomnav{order:1;border-top:0;border-bottom:1px solid var(--border);padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:6px}
+body.fondApp #app{background:linear-gradient(color-mix(in srgb,var(--bg) 45%,transparent),color-mix(in srgb,var(--bg) 45%,transparent)),var(--fondApp) center/cover}
+body.fondChat .chat-messages{background-image:var(--fondChat)!important;background-size:cover!important;background-position:center!important}
+.echs{display:flex;flex-wrap:wrap;gap:10px}
+.ech{width:36px;height:36px;border-radius:50%;border:2px solid var(--muted);padding:0;cursor:pointer;flex-shrink:0}
+.ech.actif{outline:3px solid var(--text);outline-offset:2px}
+input.ech{overflow:hidden;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)!important}
+input.ech::-webkit-color-swatch-wrapper{opacity:0}
+.palette{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;justify-items:center}
+.apercu{width:56px;height:56px;border-radius:50%;margin:auto;border:2px solid var(--muted);flex-shrink:0}
+input[type="range"].arc{background:linear-gradient(90deg,red,yellow,lime,cyan,blue,magenta,red)}
 </style>
 </head>
 <body data-theme="dark">
@@ -2212,6 +2274,8 @@ document.addEventListener('keydown', (e) => {
     if (session) return `<h3>👤 Mon compte</h3>
       <p>${esc(session.user.email)}</p>
       <p>${role === 'admin' ? 'Administrateur' : role ? 'Utilisateur' : ''}</p>
+      <label>Nouveau mot de passe</label><input id="auNew" type="password" autocomplete="new-password">
+      <button type="button" class="ghost" data-x="newpass">Changer le mot de passe</button>
       <button type="button" class="ghost" data-auth="logout">Se déconnecter</button>`;
     return `<h3>👤 Mon compte</h3>
       <label>Nom (pour l’inscription)</label><input id="auName" autocomplete="name">
@@ -2219,26 +2283,63 @@ document.addEventListener('keydown', (e) => {
       <label>Mot de passe</label><input id="auPass" type="password" autocomplete="current-password">
       <div class="row-actions" style="margin-top:12px"><button type="button" class="primary" data-auth="login">Se connecter</button>
       <button type="button" class="ghost" data-auth="signup">Créer un compte</button>
-      <button type="button" class="ghost" data-auth="google">Continuer avec Google</button></div>`;
+      <button type="button" class="ghost" data-auth="google">Continuer avec Google</button>
+      <button type="button" class="ghost" data-x="forgot">Mot de passe oublié ?</button></div>`;
   }
 
   function refresh() {
     const el = document.getElementById('accountCard');
     if (el) el.innerHTML = card();
+    if (state.route.name === 'friends') setTimeout(() => render(), 0);
+    if (window.mePanelDraw) mePanelDraw();
   }
+  window.sbCard = card;
+  window.ouvrirReglage = (id) => { section = id; go('settings'); };
+  const toSession = async (p) => {
+    const token = p.get('access_token');
+    keep({ access_token: token, refresh_token: p.get('refresh_token'), expires_at: Number(p.get('expires_at')),
+      user: await api('/auth/v1/user', null, token) });
+    history.replaceState(null, '', location.pathname);
+    toast('Ouvre Profil → Mon compte pour choisir un nouveau mot de passe.', 7000); refresh();
+  };
+  if (/type=recovery/.test(location.hash)) toSession(new URLSearchParams(location.hash.slice(1))).catch(() => toast('Lien expiré.'));
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-x]');
+    if (!b) return;
+    const v = (id) => ((document.getElementById(id) || {}).value || '').trim();
+    try {
+      if (b.dataset.x === 'forgot') {
+        if (!v('auMail')) return toast('Saisis d’abord ton e-mail.');
+        const to = /^https?:$/.test(location.protocol) ? '?redirect_to=' + encodeURIComponent(location.origin + location.pathname) : '';
+        await api('/auth/v1/recover' + to, { email: v('auMail') });
+        toast('E-mail de réinitialisation envoyé.', 5000);
+      } else {
+        if (v('auNew').length < 6) return toast('6 caractères minimum.');
+        const r = await fetch(URL_SB + '/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password: v('auNew') }),
+          headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' } });
+        if (!r.ok) throw new Error('Changement refusé. Reconnecte-toi puis réessaie.');
+        toast('Mot de passe changé ✅');
+      }
+    } catch (err) { toast(french(err.message), 4500); }
+  });
 
-  const SECTIONS = [['look', '🎨 Apparence'], ['ai', '👤 Compte et configuration multi-IA'], ['study', '🎓 Paramètres pédagogiques'],
-    ['data', '💾 Sauvegarde'], ['privacy', '🔒 Politique de confidentialité'], ['about', 'ℹ️ À propos']];
+  const SECTIONS = [['gen', '🎨 Général'], ['conf', '🛡️ Confidentialité'], ['ai', '👤 Comptes et multi-IA'], ['study', '🎓 Paramètres pédagogiques'],
+    ['adv', '🧰 Fonctions avancées'], ['policy', '🔒 Politique de confidentialité'], ['about', 'ℹ️ À propos']];
+  window.reglages = SECTIONS;
   let section = null;
 
   const PAGES = {
-    privacy: `<h3>🔒 Politique de confidentialité</h3>
+    gen: '<h3>🕒 Date, heure et affichage</h3><div id="genBox" class="row-actions"></div>',
+    conf: '<h3>🛡️ Visibilité et confidentialité</h3><div id="confBox" class="row-actions"></div>',
+    policy: `<h3>🔒 Politique de confidentialité</h3>
       <p><b>Sur ton téléphone :</b> tes leçons, réglages, conversations récentes, clés API et ta session de connexion.</p>
       <p><b>Sur Supabase (si tu crées un compte) :</b> ton e-mail, ton nom, ton rôle et, avec Google, ta photo de profil éventuelle. Le mot de passe n’est pas conservé en clair.</p>
       <p><b>Amis :</b> ton nom, ta liste d’amis, tes messages et les leçons envoyées sont conservés sur Supabase.</p>
       <p><b>Fournisseurs d’IA :</b> les textes et fichiers que tu soumets à l’IA sont envoyés au fournisseur choisi (Google Gemini, DeepSeek, OpenRouter ou autre adresse configurée), selon ses propres règles.</p>
       <p><b>Suppression :</b> « Réinitialiser l’application » concerne les données de l’application sur le téléphone. Pour supprimer ton compte, contacte l’éditeur.</p>`,
+    adv: '<h3>🧰 Fonctions avancées</h3><div id="advBox" class="row-actions"></div>',
     about: `<h3>ℹ️ À propos</h3>
+      <p><b>Application :</b> LeçonsQuiz<br><b>Version :</b> 2.9<br><b>Créateur :</b> Placide Heudebert (avec l’utilisation de l’IA)</p>
       <p><b>Mes Cours (LeçonsQuiz)</b></p>
       <p>Organise tes leçons, révise avec des quiz et des flashcards, et pose tes questions au tuteur IA.</p>`
   };
@@ -2248,11 +2349,11 @@ document.addEventListener('keydown', (e) => {
     const cards = [...main.querySelectorAll(':scope > .card')]; // compte, apparence, IA, pédagogie, sauvegarde
     if (!section) {
       cards.forEach(c => c.style.display = 'none');
-      main.insertAdjacentHTML('beforeend', `<div class="row-actions">${SECTIONS.map(([id, label]) =>
+      main.insertAdjacentHTML('beforeend', `<div class="row-actions menu">${SECTIONS.map(([id, label]) =>
         `<button type="button" class="ghost" style="text-align:left" data-sec="${id}">${label}</button>`).join('')}</div>`);
       return;
     }
-    const show = { ai: [0, 2], look: [1], study: [3], data: [4] }[section] || [];
+    const show = { gen: [1], ai: [0, 2], study: [3], adv: [4] }[section] || [];
     cards.forEach((c, i) => c.style.display = show.includes(i) ? '' : 'none');
     if (section === 'ai') {
       const own = cards[2];
@@ -2319,6 +2420,10 @@ document.addEventListener('keydown', (e) => {
   });
 
   window.sbUser = () => session && session.user;
+  window.sbFiche = async () => {
+    await sbRpc('ami_mon_code');
+    return api('/rest/v1/fiches?select=donnees,publics&user_id=eq.' + session.user.id, null, session.access_token);
+  };
   window.sbSaveProfile = async (donnees, publics) => {
     await sbRpc('ami_mon_code'); // rafraîchit aussi la session
     const send = async (path, method, body, prefer) => {
@@ -2477,84 +2582,316 @@ document.addEventListener('keydown', (e) => {
 <script>
 /* ===== AMIS ===== */
 (function () {
-  let friend = null, data = null, code = '';
-  const main = () => document.getElementById('main');
-  const button = (label, act, id, cls = 'ghost') => `<button class="${cls}" data-ami="${act}" data-id="${esc(String(id ?? ''))}">${label}</button>`;
+  let friend = null, friends = null, msgs = [], last = {}, code = '', timer = 0;
+  const $ = (id) => document.getElementById(id);
+  const main = () => $('main');
+  const on = () => state.route.name === 'friends';
+  let opt = { auto: true, enter: true, vib: true, compact: false, calm: false, airy: false, awake: false, wall: '', lu: true, son: false, brouillon: true, prive: false, gros: false, rapide: false, h12: false, gauche: false, icones: false, grille: false, grands: false, sansReseau: false, sansProg: false, sansAvatar: false, sansRecherche: false, sansHeure: false, inverse: false };
+  const drafts = {};
+  function beep() {
+    try {
+      const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+      g.gain.value = 0.08; o.frequency.value = 880; o.connect(g).connect(a.destination);
+      o.start(); o.stop(a.currentTime + 0.12); o.onended = () => a.close();
+    } catch (e) {}
+  }
+  try { Object.assign(opt, JSON.parse(localStorage.getItem('mescours_adv'))); } catch (e) {}
+  const keepAwake = () => { if (opt.awake && navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); };
+  function applyOpt() {
+    ['compact', 'calm', 'airy', 'gros', 'gauche', 'icones', 'grille', 'grands', 'sansReseau', 'sansProg', 'sansAvatar', 'sansRecherche', 'sansHeure', 'inverse'].forEach(k => document.body.classList.toggle(k, opt[k]));
+    document.body.dataset.wall = opt.wall;
+  }
+  applyOpt(); keepAwake();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+  const photos = {}, suivi = {};
+  const av = (n, id) => /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(photos[id] || '')
+    ? `<i data-ami="photo" data-id="${esc(String(id))}"><img src="${photos[id]}" alt=""></i>`
+    : `<i data-ami="photo" data-id="${esc(String(id))}">${esc(String(n || '?').charAt(0).toUpperCase())}</i>`;
+  const preview = (m) => !m ? 'Aucun message' : opt.prive ? 'Aperçu masqué' : (m.moi ? 'Toi : ' : '') + (m.lecon ? '📘 Leçon' : m.texte);
 
-  function draw() {
-    if (state.route.name !== 'friends') return;
-    if (!sbUser()) { main().innerHTML = '<div class="card">Connecte-toi (Réglages → Compte) pour ajouter des amis.</div>'; return; }
-    if (!data) { main().innerHTML = '<div class="card">Chargement…</div>'; return; }
-    if (friend) {
-      main().innerHTML = `${button('‹ Mes amis', 'back')}<div class="card"><h3>${esc(friend.nom)}</h3>${button('👤 Voir son profil', 'profile', friend.ami)}
-        ${data.map(m => `<p style="text-align:${m.moi ? 'right' : 'left'}">${m.lecon
-          ? `📘 ${esc(String(m.lecon.title || 'Leçon'))} ${m.moi ? '(envoyée)' : button('Ajouter à mes cours', 'add', m.id)}`
-          : esc(m.texte)}</p>`).join('') || '<p>Aucun message.</p>'}
-        ${button('🔄 Actualiser', 'open', friend.ami)}</div>
-        <div class="card"><label>Message (300 caractères max.)</label><input id="amiText" maxlength="300">
-        ${button('Envoyer', 'send', '', 'primary')}
-        <label>Partager une leçon</label><select id="amiLesson">${state.lessons.map(l => `<option value="${esc(l.id)}">${esc(l.title)}</option>`).join('')}</select>
-        ${button('📤 Envoyer la leçon', 'lesson')}</div>
-        ${button('Retirer cet ami', 'remove', friend.id)}${button('🚫 Bloquer', 'block', friend.id)}`;
-      return;
-    }
-    main().innerHTML = `<div class="card"><p>Mon code ami : <b style="user-select:all">${esc(code)}</b></p>
-      <label>Code d’un ami</label><input id="amiCode" maxlength="10">${button('Ajouter', 'request', '', 'primary')}</div>
-      ${data.map(f => `<div class="card"><h3>${esc(f.nom)}</h3><div class="row-actions">${
-        f.statut === 'acceptee' ? button('💬 Ouvrir', 'open', f.ami) :
-        f.statut === 'bloquee' ? '<p>Bloqué</p>' + button('Débloquer et retirer', 'remove', f.id) :
-        f.recue ? button('Accepter', 'accept', f.id, 'primary') + button('Refuser', 'remove', f.id) :
-        '<p>Demande en attente</p>' + button('Annuler', 'remove', f.id)}</div></div>`).join('') || '<div class="empty">Aucun ami pour le moment.</div>'}
-      ${button('🔄 Actualiser', 'back')}`;
+  function sheet(html) {
+    const el = document.createElement('div');
+    el.className = 'sheet';
+    el.innerHTML = `<div style="max-height:90%;overflow:auto">${html}<button class="ghost" data-close>Fermer</button></div>`;
+    el.close = () => { if (el.stop) el.stop(); el.remove(); };
+    el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-close]')) el.close(); });
+    document.body.appendChild(el);
+    return el;
+  }
+  function menu(items) {
+    const el = sheet(items.map(([l], i) => `<button class="ghost" data-i="${i}">${esc(l)}</button>`).join(''));
+    el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { el.close(); items[b.dataset.i][1](); });
   }
 
-  let friends = [];
-  async function load() {
-    data = null; draw();
-    if (!sbUser()) return;
+  function fab() {
+    let f = document.querySelector('.fab');
+    if (!on() || friend || !sbUser()) { if (f) f.remove(); return; }
+    if (f) return;
+    f = document.createElement('div');
+    f.className = 'fab';
+    f.innerHTML = '<button aria-label="Ajouter">+</button><button aria-label="Actualiser">🔄</button>';
+    f.children[0].onclick = () => menu([['👤 Ajouter un(e) ami(e)', addFriend], ['📷 Scanner un code QR', scan],
+      ['🔳 Mon code QR', myCode], ['📤 Partager mon code', share]]);
+    f.children[1].onclick = () => load().then(() => toast('Actualisé'));
+    $('app').appendChild(f);
+  }
+
+  function draw() {
+    if (!on()) return;
+    main().classList.toggle('chat-mode', !!friend);
+    fab();
+    if (!sbUser()) { main().innerHTML = '<div class="card"><p>Connecte-toi pour discuter avec tes amis.</p><button class="primary" data-login>Se connecter</button></div>'; return; }
+    if (!friends) { main().innerHTML = '<div class="empty">Chargement…</div>'; return; }
+    if (friend) return drawChat();
+    main().innerHTML = '<input type="text" id="amiFind" placeholder="Rechercher un ami"><div>' + (friends.map(f => {
+      const sub = { acceptee: preview(last[f.ami]), bloquee: 'Bloqué' }[f.statut] ?? (f.recue ? 'Veut être ton ami(e)' : 'Demande en attente');
+      return `<button class="row" data-ami="row" data-id="${esc(String(f.id))}">${av(f.nom, f.ami)}<span><b>${esc(f.nom || 'Ami')}</b><small>${esc(String(sub))}</small></span></button>`;
+    }).join('') || '<div class="empty">Aucun ami. Touche + pour en ajouter.</div>') + '</div>';
+    $('amiFind').oninput = (e) => main().querySelectorAll('.row').forEach(r =>
+      r.style.display = r.querySelector('b').textContent.toLowerCase().includes(e.target.value.toLowerCase()) ? '' : 'none');
+  }
+  const when = (m) => {
+    const v = m.cree_le || m.created_at || (suivi[m.id] || {}).envoye;
+    return v ? new Date(v) : null;
+  };
+  function bubbles() {
+    let jour = '';
+    return msgs.map(m => {
+      const d = when(m), x = suivi[m.id] || {};
+      const j = d ? d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+      const sep = j && j !== jour ? `<div class="jour">${jour = j}</div>` : '';
+      const corps = m.lecon ? `📘 ${esc(String(m.lecon.title || 'Leçon'))}${m.moi ? '' : `<br><button class="ghost" data-ami="add" data-id="${esc(String(m.id))}">Ajouter à mes cours</button>`}` : esc(m.texte);
+      const coche = !m.moi ? '' : x.lu ? `<b class="lu" title="Lu à ${new Date(x.lu).toLocaleString('fr-FR')}">✓✓</b>` : '<b title="Envoyé">✓</b>';
+      return `${sep}<div class="msg ${m.moi ? 'user' : 'bot'}">${corps}<span class="meta">${d ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', hour12: opt.h12 }) : ''} ${coche}</span></div>`;
+    }).join('') || '<div class="chat-empty">Dis bonjour 👋</div>';
+  }
+  // Nécessite supabase_lecture.sql ; sans lui, la discussion fonctionne comme avant
+  async function track(ami, data, envoyes = []) {
+    const lus = opt.lu && !document.hidden ? data.filter(m => !m.moi).map(m => String(m.id)) : [];
     try {
-      if (friend) data = await sbRpc('ami_boite', { p_ami: friend.ami });
-      else { code = await sbRpc('ami_mon_code'); data = friends = await sbRpc('ami_liste'); }
-    } catch (e) { toast(e.message, 4500); data = []; }
+      (await sbRpc('ami_suivi', { p_ami: String(ami), p_envoyes: envoyes, p_lus: lus.slice(-500),
+        p_miens: data.filter(m => m.moi).map(m => String(m.id)).slice(-500) })).forEach(r => { suivi[r.msg_id] = r; });
+    } catch (e) {}
+  }
+  function drawChat() {
+    main().innerHTML = `<div class="wa-head"><button class="icon-btn" data-ami="back" aria-label="Retour">‹</button>${av(friend.nom, friend.ami)}<b>${esc(friend.nom)}</b>
+      <button class="icon-btn" data-ami="reload" aria-label="Actualiser">🔄</button><button class="icon-btn" data-ami="more" aria-label="Options">⋮</button></div>
+      <div class="chat-messages" id="amiBox">${bubbles()}</div>
+      ${opt.rapide ? `<div class="wa-bar">${['👍', '😂', '❤️', '🙏', 'OK'].map(t => `<button class="icon-btn" data-ami="quick" data-id="${t}">${t}</button>`).join('')}</div>` : ''}
+      <div class="wa-bar"><button class="icon-btn" data-ami="clip" aria-label="Envoyer une leçon">📎</button>
+      <input type="text" id="amiText" maxlength="300" placeholder="Message" autocomplete="off">
+      <button class="icon-btn" data-ami="send" aria-label="Envoyer">➤</button></div>`;
+    $('amiText').onkeydown = (e) => { if (e.key === 'Enter' && opt.enter) send(); };
+    const champ = $('amiText'), ami = friend.ami;
+    if (opt.brouillon) champ.value = drafts[ami] || '';
+    champ.oninput = () => { drafts[ami] = champ.value; };
+    $('amiBox').scrollTop = 1e9;
+  }
+
+  async function load() {
+    if (!sbUser()) return draw();
+    try {
+      code = await sbRpc('ami_mon_code');
+      const list = await sbRpc('ami_liste');
+      await Promise.all(list.filter(f => f.statut === 'acceptee').map(async f => { last[f.ami] = (await sbRpc('ami_boite', { p_ami: f.ami })).slice(-1)[0]; }));
+      await Promise.all(list.filter(f => f.statut === 'acceptee').map(async f => {
+        try { photos[f.ami] = (await sbRpc('ami_fiche', { p_ami: f.ami })).photo; } catch (e) {}
+      }));
+      friends = list;
+    } catch (e) { toast(e.message, 4500); friends = friends || []; }
     draw();
+  }
+  async function refreshChat(force) {
+    const id = friend && friend.ami;
+    if (!id) return;
+    try {
+      const data = await sbRpc('ami_boite', { p_ami: id });
+      if (!on() || !friend || friend.ami !== id) return;
+      const avant = JSON.stringify([msgs, suivi]);
+      await track(id, data);
+      if (!friend || friend.ami !== id) return;
+      const changed = JSON.stringify([data, suivi]) !== avant;
+      if (!force && data.length > msgs.length && !data[data.length - 1].moi) {
+        if (opt.vib && navigator.vibrate) navigator.vibrate(80);
+        if (opt.son && window.jouerSon) jouerSon();
+      }
+      msgs = data;
+      if ((changed || force) && $('amiBox')) { $('amiBox').innerHTML = bubbles(); $('amiBox').scrollTop = 1e9; }
+    } catch (e) { if (force) toast(e.message, 4500); }
+  }
+  function open(f) {
+    friend = f; msgs = []; draw(); refreshChat(true);
+    clearInterval(timer);
+    timer = setInterval(() => { if (!on() || !friend) return clearInterval(timer); if (opt.auto && !document.hidden) refreshChat(); }, 8000);
+  }
+  async function send() {
+    const input = $('amiText'), text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    try {
+      const ami = friend.ami, vus = new Set(msgs.map(m => m.id));
+      await sbRpc('ami_envoyer', { p_ami: ami, p_texte: text });
+      drafts[ami] = '';
+      const neufs = (await sbRpc('ami_boite', { p_ami: ami })).filter(m => m.moi && !vus.has(m.id));
+      await track(ami, [], neufs.map(m => String(m.id)));
+      await refreshChat(true);
+    }
+    catch (e) { input.value = text; toast(e.message, 4500); }
+  }
+  async function action(id, what) {
+    if (what !== 'accepter' && !confirm('Confirmer ?')) return;
+    try { await sbRpc('ami_action', { p_id: Number(id), p_action: what }); friend = null; await load(); }
+    catch (e) { toast(e.message, 4500); }
+  }
+
+  async function request(value) {
+    const c = String(value).replace(/^mescours-ami:/i, '').trim();
+    if (!c) return toast('Saisis un code.');
+    if (c === code) return toast('C’est ton propre code.');
+    try { toast(await sbRpc('ami_demander', { p_code: c })); await load(); }
+    catch (e) { toast(e.message, 4500); }
+  }
+  function addFriend() {
+    const el = sheet('<label>Code de ton ami(e)</label><input type="text" maxlength="10"><button class="primary">Envoyer la demande</button>');
+    el.querySelector('.primary').onclick = () => { const v = el.querySelector('input').value; el.close(); request(v); };
+  }
+  const lib = (src, name) => window[name] ? Promise.resolve() : new Promise((ok, ko) => {
+    const t = document.createElement('script');
+    t.src = src; t.onload = ok; t.onerror = () => { t.remove(); ko(); };
+    document.head.appendChild(t);
+  });
+  async function qrCanvas() {
+    await lib('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js', 'qrcode');
+    const q = qrcode(0, 'M'); q.addData('mescours-ami:' + code); q.make();
+    const n = q.getModuleCount(), c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = c.height = (n + 8) * 10;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 4) * 10, (y + 4) * 10, 10, 10);
+    c.className = 'qr';
+    return c;
+  }
+  async function myCode() {
+    const el = sheet(`<h3 style="text-align:center;user-select:all">${esc(code)}</h3><button class="ghost" data-c>Copier le code</button><button class="primary" data-s>Partager</button>`);
+    el.querySelector('[data-c]').onclick = copy;
+    el.querySelector('[data-s]').onclick = share;
+    try { el.firstChild.prepend(await qrCanvas()); } catch (e) { toast('QR indisponible hors ligne. Utilise le code texte.'); }
+  }
+  const copy = () => navigator.clipboard.writeText(code).then(() => toast('Code copié'), () => toast('Code : ' + code, 6000));
+  async function share() {
+    const data = { title: 'Mon code ami', text: 'Ajoute-moi sur LeçonsQuiz avec mon code : ' + code };
+    try {
+      const c = await qrCanvas(), blob = await new Promise(r => c.toBlob(r));
+      const files = [new File([blob], 'mon-code-ami.png', { type: 'image/png' })];
+      if (navigator.canShare && navigator.canShare({ files })) data.files = files;
+    } catch (e) {}
+    if (!navigator.share) return copy();
+    navigator.share(data).catch(e => { if (e.name !== 'AbortError') copy(); });
+  }
+  async function scan() {
+    try { await lib('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js', 'jsQR'); }
+    catch (e) { return toast('Le scanner nécessite Internet.'); }
+    const el = sheet('<video class="cam" playsinline muted></video><label>Ou choisis une image du QR</label><input type="file" accept="image/*">');
+    const video = el.querySelector('video'), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    let stream, done = false;
+    el.stop = () => { done = true; if (stream) stream.getTracks().forEach(t => t.stop()); };
+    const read = (src, w, h) => {
+      const k = Math.min(1, 800 / Math.max(w, h));
+      c.width = w * k; c.height = h * k; g.drawImage(src, 0, 0, c.width, c.height);
+      const r = jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+      if (!r || !/^mescours-ami:/.test(r.data)) return false;
+      el.close(); request(r.data); return true;
+    };
+    el.querySelector('input').onchange = (e) => {
+      const img = new Image();
+      img.onload = () => { if (!read(img, img.width, img.height)) toast('Aucun code ami trouvé.'); };
+      img.src = URL.createObjectURL(e.target.files[0]);
+    };
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      if (done) return el.stop();
+      video.srcObject = stream; await video.play();
+      const tick = () => {
+        if (done || !el.isConnected) return el.stop();
+        if (video.videoWidth && read(video, video.videoWidth, video.videoHeight)) return;
+        setTimeout(tick, 250);
+      };
+      tick();
+    } catch (e) { video.remove(); toast('Caméra indisponible : choisis une image.'); }
   }
 
   const originalRender = render;
   render = function () {
-    if (state.route.name !== 'friends') return originalRender();
+    if (!on()) { originalRender(); main().classList.toggle('chat-mode', state.route.name === 'chat'); fab(); return; }
     renderTopbar(); renderNav();
     document.querySelector('#topbar .tb-title').textContent = '👥 Amis';
-    friend = null; load();
+    friend = null; draw(); load();
   };
+  const originalSettings = renderSettings;
+  renderSettings = function () {
+    originalSettings();
+    const coche = (list) => list.map(([k, l]) => `<label><input type="checkbox" data-adv="${k}" ${opt[k] ? 'checked' : ''}> ${l}</label>`).join('');
+    const gen = $('genBox'), conf = $('confBox'), box = $('advBox');
+    if (gen) gen.innerHTML = `<p>${new Date().toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short', hour12: opt.h12 })}</p>` +
+      coche([['h12', 'Heure au format 12 h'], ['gros', 'Texte des messages plus grand'], ['airy', 'Interligne aéré'], ['compact', 'Affichage compact'], ['calm', 'Réduire les animations']]) +
+      `<label>Fond des discussions</label><select data-adv="wall">${[['', 'Par défaut'], ['vert', 'Vert'], ['bleu', 'Bleu']].map(([v, l]) => `<option value="${v}" ${opt.wall === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+    if (conf) {
+      const vus = visibilite.liste();
+      conf.innerHTML = '<p><b>Visible par mes amis</b></p>' + visibilite.champs.map(([k, l]) => `<label><input type="checkbox" data-vis="${k}" ${vus.includes(k) ? 'checked' : ''}> ${l}</label>`).join('') +
+        '<p><b>Messages</b></p>' + coche([['lu', 'Confirmations de lecture'], ['prive', 'Masquer l’aperçu des messages']]);
+    }
+    if (box) { const retourBtn = document.querySelector('#main [data-sec=""]'); if (retourBtn) retourBtn.after(box.closest('.card')); }
+    if (box) box.innerHTML = (window.stockageBloque ? '<p>⚠️ Stockage bloqué par ce mode d’ouverture : les réglages seront perdus à la fermeture.</p>' : '') + '<p><b>Disposition des boutons</b></p>' +
+      coche([['inverse', 'Échanger les boutons du haut et du bas'], ['gauche', 'Boutons + et 🔄 à gauche'], ['icones', 'Menu du bas avec icônes seules'], ['grille', 'Paramètres en deux colonnes'], ['grands', 'Grands boutons']]) +
+      '<p><b>Éléments affichés</b></p>' + coche([['sansReseau', 'Masquer l’indicateur de réseau'], ['sansProg', 'Masquer la progression dans le profil'], ['sansAvatar', 'Masquer les photos dans la liste d’amis'], ['sansRecherche', 'Masquer la recherche d’amis'], ['sansHeure', 'Masquer l’heure des messages']]) +
+      '<p><b>Messagerie et confort</b></p>' + coche([['auto', 'Actualisation automatique'], ['enter', 'Envoyer avec Entrée'], 
+        ['brouillon', 'Garder les brouillons'], ['rapide', 'Réponses rapides (emojis)'], ['awake', 'Garder l’écran allumé']]) +
+      `<p class="muted small">Stockage utilisé : ${Math.round(JSON.stringify(localStorage).length / 1024)} Ko</p><button class="ghost" data-reset>Réinitialiser les options d’affichage et de messagerie</button><button class="ghost" data-diag>Copier le diagnostic</button>`;
+  };
+  document.addEventListener('change', (e) => { if (e.target.dataset && e.target.dataset.vis) visibilite.set(e.target.dataset.vis, e.target.checked); });
+  document.addEventListener('change', (e) => {
+    const k = e.target.dataset && e.target.dataset.adv;
+    if (!k) return;
+    opt[k] = k === 'wall' ? e.target.value : e.target.checked;
+    try { localStorage.setItem('mescours_adv', JSON.stringify(opt)); } catch (err) {}
+    applyOpt(); keepAwake();
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-login]')) {
+      const el = sheet(`<div class="card" id="accountCard">${sbCard()}</div>`);
 
-  document.addEventListener('click', async (e) => {
+      return;
+    }
+    if (e.target.closest('[data-reset]')) { localStorage.removeItem('mescours_adv'); return location.reload(); }
+    if (e.target.closest('[data-diag]')) return navigator.clipboard.writeText(`En ligne : ${navigator.onLine}\nÉcran : ${innerWidth}×${innerHeight}\nNavigateur : ${navigator.userAgent}`).then(() => toast('Diagnostic copié'));
     const b = e.target.closest('[data-ami]');
     if (!b) return;
     const { ami: act, id } = b.dataset;
-    const val = (x) => (document.getElementById(x) || {}).value || '';
-    if (act === 'add') {
-      const m = data.find(x => String(x.id) === id);
-      state.lessons.unshift(cleanLesson(m.lecon)); save(); return toast('Leçon ajoutée à Mes Cours ✅');
+    if (act === 'row') {
+      const f = friends.find(x => String(x.id) === id);
+      if (f.statut === 'acceptee') return open(f);
+      menu(f.statut === 'bloquee' ? [['Débloquer et retirer', () => action(id, 'retirer')]] :
+        f.recue ? [['✅ Accepter', () => action(id, 'accepter')], ['Refuser', () => action(id, 'retirer')]] : [['Annuler la demande', () => action(id, 'retirer')]]);
     }
-    if (act === 'profile') return showProfile(id);
-    if (act === 'back') { friend = null; return load(); }
-    if (act === 'open') { friend = friends.find(f => f.ami === id); return load(); }
-    if ((act === 'remove' || act === 'block') && !confirm('Confirmer ?')) return;
-    b.disabled = true;
-    try {
-      if (act === 'request') toast(await sbRpc('ami_demander', { p_code: val('amiCode') }));
-      else if (act === 'send') { if (!val('amiText').trim()) return; await sbRpc('ami_envoyer', { p_ami: friend.ami, p_texte: val('amiText') }); }
-      else if (act === 'lesson') {
-        const l = getLesson(val('amiLesson'));
-        if (!l) return;
-        await sbRpc('ami_envoyer', { p_ami: friend.ami, p_lecon: l }); toast('Leçon envoyée ✅');
-      } else {
-        await sbRpc('ami_action', { p_id: Number(id), p_action: { accept: 'accepter', remove: 'retirer', block: 'bloquer' }[act] });
-        friend = null;
-      }
-      await load();
-    } catch (err) { toast(err.message, 4500); }
-    finally { b.disabled = false; }
+    if (act === 'photo') {
+      const f = friends.find(x => String(x.ami) === id);
+      const el = sheet((photos[id] ? `<img class="bigphoto" src="${photos[id]}" alt="">` : `<p>${esc(f.nom || 'Ami')} n’a pas de photo visible.</p>`) +
+        (f.statut === 'acceptee' ? '<button class="primary" data-info>ℹ️ Informations personnelles</button>' : ''));
+      const info = el.querySelector('[data-info]');
+      if (info) info.onclick = () => { el.close(); showProfile(f.ami); };
+    }
+    if (act === 'back') { friend = null; draw(); load(); }
+    if (act === 'reload') refreshChat(true);
+    if (act === 'send') send();
+    if (act === 'quick') { $('amiText').value = id; send(); }
+    if (act === 'more') menu([['👤 Voir son profil', () => showProfile(friend.ami)], ['Retirer cet ami', () => action(friend.id, 'retirer')], ['🚫 Bloquer', () => action(friend.id, 'bloquer')]]);
+    if (act === 'clip') menu(state.lessons.map(l => ['📘 ' + l.title, async () => {
+      try { await sbRpc('ami_envoyer', { p_ami: friend.ami, p_lecon: l }); toast('Leçon envoyée ✅'); refreshChat(); }
+      catch (err) { toast(err.message, 4500); }
+    }]));
+    if (act === 'add') {
+      const m = msgs.find(x => String(x.id) === id);
+      state.lessons.unshift(cleanLesson(m.lecon)); save(); toast('Leçon ajoutée à Mes Cours ✅');
+    }
   });
 })();
 </script>
@@ -2607,23 +2944,62 @@ document.addEventListener('keydown', (e) => {
   // Chaque compte a sa propre fiche sur ce téléphone
   const fkey = () => FK + (sbUser() ? '_' + sbUser().id : '');
 
+  let onglet = 'profil', edition = false, retour = { name: 'courses' };
+  const fermer = () => { const el = document.getElementById('mePanel'); if (el) el.remove(); edition = false; };
   function renderMe() {
-    const f = read(fkey(), { donnees: {}, publics: [] }), d = f.donnees;
-    const eye = (k) => `<label><input type="checkbox" data-pub="${k}" ${f.publics.includes(k) ? 'checked' : ''}> Visible par mes amis</label>`;
-    main().innerHTML = `<div class="card">${photoOK(d.photo) ? `<img class="avatar" src="${d.photo}" alt="Ma photo">` : '<div class="avatar"></div>'}
-      <input type="file" id="mePhoto" accept="image/*" hidden><label for="mePhoto" class="pick" aria-label="Choisir une photo">+</label>${eye('photo')}</div>
-      <div class="card"><h3>Mes informations</h3>${FIELDS.slice(1, 6).map(([k, l]) => `<label>${l}</label><input id="me_${k}" maxlength="120" value="${esc(d[k] || '')}">${eye(k)}`).join('')}
-      <p>Ma progression : ${eye('progres')}</p><button class="primary" data-me="save">Enregistrer</button>
-      <p class="muted small">Tout est privé par défaut. Ne publie ni adresse ni téléphone.</p></div>
-      ${progressHTML()}<button class="ghost" data-me="settings">⚙️ Paramètres et compte</button>`;
+    const el = document.getElementById('mePanel');
+    if (!el) return;
+    const f = read(fkey(), { donnees: {}, publics: [] }), d = f.donnees, champs = FIELDS.slice(1, 6);
+    const contenu = {
+      profil: () => `<div class="card"><h3>Mes informations</h3>${edition
+        ? champs.map(([k, l]) => `<label>${l}</label><input id="me_${k}" maxlength="120" value="${esc(d[k] || '')}">`).join('') +
+          '<div class="mini"><button class="ghost" data-me="save">✅ Enregistrer</button><button class="ghost" data-me="cancel">Annuler</button></div>'
+        : champs.map(([k, l]) => `<p><span class="muted small">${l}</span><br>${esc(d[k] || 'Non renseigné')}</p>`).join('') +
+          '<div class="mini"><button class="ghost" data-me="edit">✏️ Modifier</button></div>'}
+        <p class="muted small">Privé par défaut (voir Confidentialité). Ne publie ni adresse ni téléphone.</p></div>
+        <button class="primary" data-login>${sbUser() ? '👤 Mon compte' : '🔑 Se connecter'}</button>`,
+      param: () => `<div class="row-actions menu">${reglages.map(([id, l]) => `<button class="ghost" style="text-align:left" data-psec="${id}">${l}</button>`).join('')}</div>`,
+      progres: () => `<div class="prog">${progressHTML()}</div>`
+    };
+    el.firstChild.innerHTML = `<button class="icon-btn" data-me="close" aria-label="Fermer" style="align-self:flex-end">✕</button>
+      ${photoOK(d.photo) ? `<img class="avatar" src="${d.photo}" alt="Ma photo">` : '<div class="avatar vide" aria-label="Ajouter une photo">👤</div>'}
+      <input type="file" id="mePhoto" accept="image/*" hidden>
+      <div class="onglets">${[['profil', 'Profil'], ['param', 'Paramètres'], ['progres', 'Progression']].map(([id, l]) =>
+        `<button class="${id === onglet ? 'actif' : ''}" data-onglet="${id}">${l}</button>`).join('')}</div>
+      ${contenu[onglet]()}`;
   }
+  window.mePanelDraw = renderMe;
+  function ouvrir(tab = 'profil') {
+    fermer(); onglet = tab; restore();
+    const el = document.createElement('div');
+    el.className = 'sheet';
+    el.id = 'mePanel';
+    el.innerHTML = '<div></div>';
+    el.addEventListener('click', (e) => {
+      if (e.target === el) return fermer();
+      const t = e.target.closest('[data-onglet]'), r = e.target.closest('[data-psec]');
+      if (t) { onglet = t.dataset.onglet; edition = false; renderMe(); }
+      if (r) { retour = { ...state.route }; ouvrirReglage(r.dataset.psec); }
+    });
+    document.body.appendChild(el);
+    renderMe();
+  }
+  const aller = go;
+  go = function (name, params) {
+    if (name === 'me') {
+      const depuisReglages = state.route.name === 'settings';
+      if (depuisReglages) aller(retour.name, retour);
+      return ouvrir(depuisReglages ? 'param' : 'profil');
+    }
+    fermer(); aller(name, params);
+  };
 
   async function save(photo) {
     const old = read(fkey(), { donnees: {}, publics: [] }), d = { photo: photo || old.donnees.photo };
-    FIELDS.slice(1, 6).forEach(([k]) => d[k] = document.getElementById('me_' + k).value.trim());
+    FIELDS.slice(1, 6).forEach(([k]) => { const i = document.getElementById('me_' + k); d[k] = i ? i.value.trim() : old.donnees[k] || ''; });
     const s = stats();
     d.progres = `${s.h.length} quiz, ${s.moyenne} % de réussite, série de ${s.serie} jour(s)`;
-    const publics = [...document.querySelectorAll('[data-pub]:checked')].map(x => x.dataset.pub);
+    const publics = old.publics || [];
     write(fkey(), { donnees: d, publics });
     if (!sbUser()) return toast('Enregistré sur ce téléphone');
     try {
@@ -2633,6 +3009,19 @@ document.addEventListener('keydown', (e) => {
     } catch (e) { toast(e.message, 4500); }
   }
 
+  const nettoie = () => read(fkey(), { donnees: {}, publics: [] });
+  window.visibilite = {
+    champs: FIELDS,
+    liste: () => nettoie().publics,
+    async set(k, v) {
+      const f = nettoie(), publics = f.publics.filter(x => x !== k);
+      if (v) publics.push(k);
+      write(fkey(), { donnees: f.donnees, publics });
+      if (!sbUser()) return toast('Enregistré sur ce téléphone');
+      try { await sbSaveProfile(f.donnees, publics); toast('Visibilité mise à jour ✅'); }
+      catch (e) { toast(e.message, 4500); }
+    }
+  };
   window.showProfile = async (id) => {
     try {
       const d = await sbRpc('ami_fiche', { p_ami: id });
@@ -2665,37 +3054,58 @@ document.addEventListener('keydown', (e) => {
     input.focus();
   }
 
+  let restored = '';
+  async function restore() {
+    const u = sbUser();
+    if (!u || restored === u.id) return;
+    restored = u.id;
+    try {
+      const srv = (await sbFiche())[0];
+      const f = read(fkey(), { donnees: {}, publics: [] });
+      if (!srv || !photoOK(srv.donnees.photo) || photoOK(f.donnees.photo)) return;
+      const vide = !Object.keys(f.donnees).length;
+      write(fkey(), { donnees: vide ? srv.donnees : { ...f.donnees, photo: srv.donnees.photo }, publics: vide ? srv.publics : f.publics });
+      renderMe(); renderTopbar();
+    } catch (e) { restored = ''; }
+  }
+  document.addEventListener('click', (e) => {
+    const img = e.target.closest('#mePanel .avatar');
+    if (!img) return;
+    const el = document.createElement('div');
+    el.className = 'sheet';
+    el.innerHTML = `<div>${img.src ? `<img class="bigphoto" src="${img.src}" alt="Ma photo">` : '<p style="text-align:center">Aucune photo</p>'}<label for="mePhoto" class="plus" aria-label="Changer la photo">+</label><button class="ghost">Fermer</button></div>`;
+    el.querySelector('button').onclick = () => el.remove();
+    document.body.appendChild(el);
+  });
   const previous = render;
-  render = function () {
-    if (state.route.name !== 'me') return previous();
-    renderTopbar(); renderNav();
-    document.querySelector('#topbar .tb-title').textContent = '👤 ' + (read(fkey(), { donnees: {} }).donnees.nom || 'Moi');
-    renderMe(); main().scrollTop = 0;
-  };
-
+  render = function () { restore(); previous(); };
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-find]')) return search();
-    const o = e.target.closest('#main [data-open]');
+    const o = e.target.closest('#mePanel [data-open]');
     if (o && getLesson(o.dataset.open)) return go('lesson', { id: o.dataset.open });
     const b = e.target.closest('[data-me]');
     if (!b) return;
     if (b.dataset.me === 'settings') go('settings');
-    if (b.dataset.me === 'save') save();
-    if (b.dataset.me === 'reset' && confirm('Effacer toute la progression ?')) { write(PK, []); render(); }
+    if (b.dataset.me === 'save') { save(); edition = false; renderMe(); }
+    if (b.dataset.me === 'edit') { edition = true; renderMe(); }
+    if (b.dataset.me === 'cancel') { edition = false; renderMe(); }
+    if (b.dataset.me === 'close') fermer();
+    if (b.dataset.me === 'reset' && confirm('Effacer toute la progression ?')) { write(PK, []); renderMe(); }
   });
 
   document.addEventListener('change', (e) => {
-    if (e.target.id === 'meGoal') { write('mescours_goal', Number(e.target.value)); render(); }
+    if (e.target.id === 'meGoal') { write('mescours_goal', Number(e.target.value)); renderMe(); }
     if (e.target.id !== 'mePhoto' || !e.target.files[0]) return;
     const img = new Image();
     img.onload = () => {
       const c = document.createElement('canvas'), m = Math.min(img.width, img.height);
-      c.width = c.height = 200;
-      c.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, 200, 200);
+      c.width = c.height = 512;
+      c.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, 512, 512);
       URL.revokeObjectURL(img.src);
       const photo = c.toDataURL('image/jpeg', 0.8);
       document.querySelector('.avatar').outerHTML = `<img class="avatar" src="${photo}" alt="Ma photo">`;
-      save(photo);
+      save(photo); renderMe(); renderTopbar();
+      document.querySelectorAll('.sheet:not(#mePanel)').forEach(x => x.remove());
     };
     img.src = URL.createObjectURL(e.target.files[0]);
   });
@@ -2841,6 +3251,264 @@ document.addEventListener('keydown', (e) => {
   window.addEventListener('hashchange', receive);
   apply();
   receive();
+})();
+</script>
+<script>
+/* ===== FONDS ET SONS ===== */
+(function () {
+  const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const ecrire = (k, v) => {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch (e) { toast('Fichier trop lourd : espace de stockage plein.', 4500); return false; }
+  };
+  const fonds = lire('mescours_fonds', {});
+  const son = Object.assign({ vol: 60, ton: 'bip', perso: [] }, lire('mescours_son', {}));
+  const TONS = { bip: ['Bip', [880]], double: ['Double bip', [880, 880]], carillon: ['Carillon', [660, 880, 1100]], grave: ['Grave', [330, 262]] };
+  function appliquer() {
+    [['app', 'fondApp'], ['chat', 'fondChat']].forEach(([k, c]) => {
+      document.body.classList.toggle(c, !!fonds[k]);
+      document.body.style.setProperty('--' + c, fonds[k] ? `url("${fonds[k]}")` : 'none');
+    });
+  }
+  appliquer();
+  let audio = null;
+  window.jouerSon = () => {
+    const v = son.vol / 100;
+    if (!v) return;
+    try {
+      const p = son.perso[son.ton];
+      if (p) { const a = new Audio(p.data); a.volume = v; a.play().catch(() => {}); return; }
+      audio = audio || new AudioContext();
+      audio.resume();
+      (TONS[son.ton] || TONS.bip)[1].forEach((f, i) => {
+        const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.16;
+        o.frequency.value = f; g.gain.value = v * 0.3;
+        o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.13);
+      });
+    } catch (e) {}
+  };
+  const original = renderSettings;
+  renderSettings = function () {
+    original();
+    const gen = document.getElementById('genBox');
+    if (!gen) return;
+    const adv = lire('mescours_adv', {});
+    const coche = (k, l, def) => `<label><input type="checkbox" data-adv="${k}" ${(adv[k] ?? def) ? 'checked' : ''}> ${l}</label>`;
+    const fond = (k, l) => `<label>${l}</label><input type="file" accept="image/*" data-fond="${k}">${fonds[k] ? `<button class="ghost" data-sansfond="${k}">Retirer cette image</button>` : ''}`;
+    const tons = [...Object.entries(TONS).map(([k, t]) => [k, t[0]]), ...son.perso.map((p, i) => [String(i), '🎵 ' + p.nom])];
+    gen.insertAdjacentHTML('beforeend', `<div id="fondsBox" class="row-actions"><p><b>🖼️ Images d’arrière-plan</b></p>${fond('app', 'Application')}${fond('chat', 'Messagerie')}</div>
+      <p><b>🔔 Sons et notifications</b></p>${coche('son', 'Son de notification', false)}${coche('vib', 'Vibration', true)}
+      <label>Son</label><select id="sonTon">${tons.map(([v, l]) => `<option value="${v}" ${son.ton === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <label>Volume : <span id="volVal">${son.vol}</span> %</label><input type="range" id="sonVol" min="0" max="100" step="5" value="${son.vol}">
+      <button class="ghost" data-son="test">▶️ Écouter</button>
+      <label>Ajouter un son (3 au maximum, 300 Ko chacun)</label><input type="file" accept="audio/*" id="sonAjout">
+      ${son.perso[son.ton] ? '<button class="ghost" data-son="nom">✏️ Renommer ce son</button><button class="ghost" data-son="suppr">🗑️ Supprimer ce son</button>' : ''}
+      <p class="muted small">La notification de message fonctionne quand la discussion est ouverte.</p>`);
+  };
+  const sauver = () => ecrire('mescours_son', son);
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== 'sonVol') return;
+    son.vol = Number(e.target.value);
+    document.getElementById('volVal').textContent = son.vol;
+    sauver();
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target, f = t.files && t.files[0];
+    if (t.id === 'sonTon') { son.ton = t.value; sauver(); jouerSon(); render(); }
+    if (t.id === 'sonAjout' && f) {
+      if (son.perso.length >= 3) return toast('Supprime d’abord un son.');
+      if (f.size > 300000) return toast('Son trop lourd (300 Ko maximum).');
+      const r = new FileReader();
+      r.onload = () => {
+        son.perso.push({ nom: f.name.replace(/\.[^.]+$/, '').slice(0, 30), data: r.result });
+        son.ton = String(son.perso.length - 1);
+        if (!sauver()) { son.perso.pop(); son.ton = 'bip'; }
+        render();
+      };
+      r.readAsDataURL(f);
+    }
+    if (t.dataset && t.dataset.fond && f) {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = img.width * k; c.height = img.height * k;
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        const cle = t.dataset.fond, avant = fonds[cle];
+        fonds[cle] = c.toDataURL('image/jpeg', 0.7);
+        if (!ecrire('mescours_fonds', fonds)) fonds[cle] = avant;
+        appliquer(); render();
+      };
+      img.src = URL.createObjectURL(f);
+    }
+  });
+  document.addEventListener('click', (e) => {
+    const s = e.target.closest('[data-son]'), x = e.target.closest('[data-sansfond]');
+    if (x) { delete fonds[x.dataset.sansfond]; ecrire('mescours_fonds', fonds); appliquer(); render(); }
+    if (!s) return;
+    if (s.dataset.son === 'test') return jouerSon();
+    if (s.dataset.son === 'nom') {
+      const n = prompt('Nouveau nom', son.perso[son.ton].nom);
+      if (!n) return;
+      son.perso[son.ton].nom = n.slice(0, 30);
+    } else { son.perso.splice(Number(son.ton), 1); son.ton = 'bip'; }
+    sauver(); render();
+  });
+})();
+</script>
+<script>
+/* ===== COULEURS ET TRANSPARENCE ===== */
+(function () {
+  const COULEURS = [['', 'Par défaut'], ['#ef4444', 'Rouge'], ['#d4af37', 'Doré'], ['#ffffff', 'Blanc'], ['#000000', 'Noir'], ['#2563eb', 'Bleu'],
+    ['#16a34a', 'Vert'], ['#8b5cf6', 'Violet'], ['#ec4899', 'Rose'], ['#f97316', 'Orange'], ['#14b8a6', 'Turquoise'], ['#92400e', 'Marron'], ['#6b7280', 'Gris']];
+  const ZONES = [['haut', 'Bloc du haut', '#topbar', 'var(--bg2)'], ['bas', 'Menu du bas', '#bottomnav', 'var(--bg2)'],
+    ['blocs', 'Blocs (leçons, cartes)', '#main .card,#main .lesson-card,#main .hero,#mePanel .card', 'var(--card)'],
+    ['panneau', 'Panneau du profil et menus', '.sheet>div', 'var(--bg2)'], ['envoyes', 'Messages envoyés', '.msg.user', 'var(--accent)'], ['recus', 'Messages reçus', '.msg.bot', 'var(--card)'], ['fondchat', 'Fond des discussions', '.chat-messages', 'var(--bg)']];
+  let choix = {};
+  try { choix = JSON.parse(localStorage.getItem('mescours_blocs')) || {}; } catch (e) {}
+  const style = document.createElement('style');
+  document.head.appendChild(style);
+  const clair = (h) => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150; };
+  const hex = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
+  function appliquer() {
+    style.textContent = ZONES.map(([k, , sel, base]) => {
+      const c = choix[k] || {}, o = Number.isFinite(c.o) ? c.o : 100, perso = hex(c.c);
+      if (EFFETS[c.c]) {
+        const fondu = c.c === 'dore' ? `color-mix(in srgb, var(--bg) ${100 - o}%, transparent)` : `color-mix(in srgb, var(--bg) ${Math.round(o * 0.25)}%, transparent)`;
+        const image = `linear-gradient(${fondu},${fondu}),${EFFETS[c.c][1]}`;
+        const texte = c.c === 'dore' && o >= 45 ? 'color:#1f1600!important;--text:#1f1600;--muted:#3d2e00;--card2:rgba(0,0,0,.1);--border:rgba(0,0,0,.25);' : '';
+        const verre = c.c === 'cristal' ? '-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);' : '';
+        let css = `${sel}{background:${image}!important;${texte}${verre}}`;
+        if (k === 'fondchat') css += `body.fondChat .chat-messages{background-image:${EFFETS[c.c][1]},var(--fondChat)!important}`;
+        return css;
+      }
+      if (!perso && o === 100) return '';
+      let css = `background:color-mix(in srgb, ${perso ? c.c : base} ${o}%, transparent)!important;`;
+      if (perso && o >= 45) {
+        const t = clair(c.c) ? '#111b21' : '#f5f7f8';
+        css += `color:${t}!important;--text:${t};--muted:${t};--card2:color-mix(in srgb, ${t} 10%, transparent);--border:color-mix(in srgb, ${t} 25%, transparent);`;
+      }
+      if (o < 100) css += 'box-shadow:none!important;';
+      if (k === 'fondchat' && perso) css += '}body.fondChat .chat-messages{background-image:linear-gradient(' + Array(2).fill(`color-mix(in srgb, ${c.c} ${Math.round(o * 0.55)}%, transparent)`).join(',') + '),var(--fondChat)!important;';
+      return `${sel}{${css}}`;
+    }).join('\n');
+  }
+  const EFFETS = {
+    dore: ['Doré', 'linear-gradient(135deg,#8a6a12,#d4af37 30%,#fff1a8 50%,#d4af37 70%,#8a6a12)'],
+    cristal: ['Cristal', 'linear-gradient(135deg,rgba(255,255,255,.55),rgba(170,220,255,.18) 40%,rgba(255,255,255,.4) 55%,rgba(200,180,255,.2))']
+  };
+  const rond = (v, n) => `<button type="button" class="ech" data-c="${v}" title="${n}" aria-label="${n}" style="background:${EFFETS[v] ? EFFETS[v][1] : v}"></button>`;
+  function hsl(h, s, l) {
+    const a = s / 100 * Math.min(l / 100, 1 - l / 100);
+    const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+    return '#' + f(0) + f(8) + f(4);
+  }
+  function selecteur(input) {
+    const el = document.createElement('div');
+    el.className = 'sheet';
+    const teintes = [30, 45, 58, 72, 85].map(l => [0, 25, 45, 60, 90, 140, 175, 200, 220, 260, 290, 330].map(h => rond(hsl(h, 85, l), 'Couleur')).join('')).join('');
+    el.innerHTML = `<div style="max-height:85dvh;overflow:auto"><h3>Choisir une couleur</h3>
+      <div class="palette">${rond('dore', 'Doré')}${rond('cristal', 'Cristal')}${['#ffffff', '#d1d5db', '#6b7280', '#000000'].map(v => rond(v, v)).join('')}${teintes}</div>
+      <p><b>Toutes les nuances</b></p><div class="apercu"></div>
+      <label>Teinte</label><input type="range" class="arc" max="359" value="200"><label>Intensité</label><input type="range" max="100" value="80"><label>Luminosité</label><input type="range" max="100" value="50">
+      <button type="button" class="primary" data-ok>Choisir cette nuance</button><button type="button" class="ghost" data-non>Annuler</button></div>`;
+    const [h, sa, li] = el.querySelectorAll('input'), apercu = el.querySelector('.apercu');
+    const nuance = () => hsl(Number(h.value), Number(sa.value), Number(li.value));
+    el.oninput = () => { apercu.style.background = nuance(); };
+    el.oninput();
+    el.onclick = (e) => {
+      const b = e.target.closest('[data-c]'), ok = e.target.closest('[data-ok]');
+      if (b || ok) prendre(input, b ? b.dataset.c : nuance());
+      if (b || ok || e.target === el || e.target.closest('[data-non]')) el.remove();
+    };
+    document.body.appendChild(el);
+  }
+  function prendre(input, v) {
+    const zone = input.dataset.zp;
+    if (zone && EFFETS[v]) {
+      choix[zone] = { ...choix[zone], c: v };
+      sauver();
+      return input.style.setProperty('background', EFFETS[v][1], 'important');
+    }
+    // La couleur principale doit rester unie
+    input.value = v === 'dore' ? '#d4af37' : v === 'cristal' ? '#b9e6f5' : v;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.matches || !e.target.matches('input[type="color"].ech')) return;
+    e.preventDefault();
+    selecteur(e.target);
+  });
+  const sauver = () => { try { localStorage.setItem('mescours_blocs', JSON.stringify(choix)); } catch (e) {} appliquer(); };
+  appliquer();
+  [['#ef4444', 'Rouge'], ['#d4af37', 'Doré'], ['#ffffff', 'Blanc'], ['#000000', 'Noir']].forEach(([v, name]) => {
+    if (!ACCENTS.some(a => a.v.toLowerCase() === v)) ACCENTS.push({ v, name });
+  });
+  // Texte lisible sur la couleur principale (blanc, noir…)
+  const avant = applySettings;
+  const contraste = () => { const a = state.settings.accent; if (hex(a)) document.documentElement.style.setProperty('--on-accent', clair(a) ? '#04140c' : '#ffffff'); };
+  applySettings = function () { avant(); contraste(); };
+  contraste();
+  const original = renderSettings;
+  renderSettings = function () {
+    original();
+    const gen = document.getElementById('genBox');
+    if (!gen) return;
+    const carte = document.createElement('div');
+    carte.className = 'card';
+    carte.innerHTML = '<h3>🎨 Couleurs</h3>';
+    document.querySelector('#main [data-sec=""]').after(carte);
+    const deplacer = (...els) => els.forEach(x => x && carte.appendChild(x));
+    const titre = (t) => [...document.querySelectorAll('#main label')].find(x => x.textContent.trim() === t);
+    const theme = titre('Thème'), accent = titre('Couleur principale'), autre = titre('Couleur personnalisée');
+    if (theme) deplacer(theme, theme.nextElementSibling);
+    if (accent) deplacer(accent, accent.nextElementSibling);
+    deplacer(document.getElementById('fondsBox'));
+    const roue = document.getElementById('lookColor'), palette = carte.querySelector('.swatches');
+    if (roue && palette) {
+      roue.className = 'ech';
+      roue.setAttribute('aria-label', 'Couleur principale');
+      roue.style.setProperty('background', roue.value, 'important');
+      palette.replaceWith(roue);
+      if (autre) autre.remove();
+    }
+    ['amoled', 'contrast'].forEach(k => { const i = document.querySelector(`#main [data-look="${k}"]`); if (i) deplacer(i.closest('p')); });
+    const pastille = (attr, v, n, actif, fond) => `<button type="button" class="ech ${actif ? 'actif' : ''}" ${attr} data-v="${v}" title="${n}" aria-label="${n}"
+      style="background:${fond || v || 'linear-gradient(135deg,transparent 45%,#ef4444 45% 55%,transparent 55%)'}"></button>`;
+    const mur = document.querySelector('#main [data-adv="wall"]');
+    if (mur) {
+      mur.style.display = 'none';
+      if (mur.previousElementSibling) mur.previousElementSibling.style.display = 'none';
+    }
+    carte.insertAdjacentHTML('beforeend', ZONES.map(([k, l]) => {
+      const c = choix[k] || {}, o = Number.isFinite(c.o) ? c.o : 100;
+      return `<p><b>${l}</b></p><input type="color" class="ech" aria-label="Couleur : ${l}" data-zp="${k}" value="${hex(c.c) ? c.c : '#25d366'}" style="${hex(c.c) ? `background:${c.c}!important` : EFFETS[c.c] ? `background:${EFFETS[c.c][1]}!important` : ''}">
+        <label>Opacité : <span id="op_${k}">${o}</span> %</label><input type="range" min="0" max="100" step="5" data-zo="${k}" value="${o}">`;
+    }).join('') + '<button type="button" class="ghost" data-zr>Rétablir les couleurs des blocs</button>');
+  };
+  document.addEventListener('click', (e) => {
+    const z = e.target.closest('[data-zs]'), m = e.target.closest('[data-mur]'), b = z || m;
+    if (!b) return;
+    b.parentElement.querySelectorAll('.ech').forEach(x => x.classList.toggle('actif', x === b));
+    if (z) { choix[z.dataset.zs] = { ...choix[z.dataset.zs], c: z.dataset.v }; sauver(); }
+    else {
+      const select = document.querySelector('#main [data-adv="wall"]');
+      select.value = m.dataset.v;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+  document.addEventListener('input', (e) => {
+    const d = e.target.dataset || {};
+    if (d.zo) { choix[d.zo] = { ...choix[d.zo], o: Number(e.target.value) }; document.getElementById('op_' + d.zo).textContent = e.target.value; sauver(); }
+    if (d.zp) { choix[d.zp] = { ...choix[d.zp], c: e.target.value }; sauver(); }
+    if (d.zp || e.target.id === 'lookColor') e.target.style.setProperty('background', e.target.value, 'important');
+  });
+  document.addEventListener('change', (e) => {
+    const k = e.target.dataset && e.target.dataset.zc;
+    if (k) { choix[k] = { ...choix[k], c: e.target.value }; sauver(); }
+  });
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-zr]')) { choix = {}; sauver(); render(); } });
 })();
 </script>
 </body>
