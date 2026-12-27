@@ -2386,8 +2386,19 @@ document.addEventListener('keydown', (e) => {
   const ownAI = aiText;
   aiText = async function (req) {
     const s = state.settings;
-    if (!session || req.image) return ownAI(req);
+    if (!session) return ownAI(req);
     const admin = await estAdmin();
+    if (admin && !s.keys[s.provider] && !s.keys.gemini) {
+      const res = await fetch(URL_SB + '/functions/v1/ia-admin', {
+        method: 'POST',
+        headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ system: req.system, messages: req.messages, image: req.image, json: !!req.expectJson })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.text) throw new Error(d.error || 'API des admins indisponible (' + res.status + ').');
+      return d.text;
+    }
+    if (req.image) return ownAI(req);
     if (admin && !fournisseurAdmin(s) && s.keys.gemini) return geminiText(req.system, req.messages, null, req.expectJson, s.keys.gemini);
     if (s.keys[s.provider] && (!admin || fournisseurAdmin(s))) return ownAI(req);
     if (Date.now() / 1000 > session.expires_at - 60) {
@@ -3725,7 +3736,7 @@ document.addEventListener('keydown', (e) => {
   const FORFAITS = [['Niveau 1', 'Utilisateurs gratuits'], ['Niveau 2', 'Utilisateurs payants'], ['Niveau 3', 'Utilisateurs premium']];
   function menu() {
     show(`${btn('✕ Fermer', 'close')}<h3>🛡️ Administration</h3>
-      ${btn('👥 Utilisateurs', 'list')}${btn('🎟️ Gestion des forfaits', 'forfaits')}${btn('💲 Comptes', 'comptes')}${btn('📊 Quotas API', 'quotas')}${btn('… Autres', 'autres')}
+      ${btn('🛡️ Gestion des admins', 'admins')}${btn('👥 Utilisateurs', 'list')}${btn('🎟️ Gestion des forfaits', 'forfaits')}${btn('💲 Comptes', 'comptes')}${btn('📊 Quotas API', 'quotas')}${btn('… Autres', 'autres')}
       ${me.principal ? '<p>Mon nom affiché</p>' + btn('admin', 'alias', 1) + btn('user 00000000', 'alias', 0) : ''}`);
   }
   function page(titre, corps) { show(`${btn('‹ Retour', 'menu')}<h3>${titre}</h3>${corps}`); }
@@ -3745,6 +3756,23 @@ document.addEventListener('keydown', (e) => {
         + `<label>Message quand une limite est atteinte</label><input data-q="0" name="message" maxlength="200" value="${esc(q.config[0]?.message || '')}">`)}
       ${FORFAITS.map(([n, t], i) => carte(`${n} : ${t}`, coche(i + 1, 'actif', 'Accès à l’IA partagée', true) + LIMITES.map(([k, l]) => nombre(i + 1, k, l)).join(''))).join('')}
       ${btn('💾 Enregistrer', 'qsave')}${btn('♻️ Remettre les compteurs à zéro', 'qreset')}`);
+  }
+
+  const NIVEAUX = [['Observateur', 'voir les utilisateurs, les fiches et le classement'], ['Modérateur', 'niveau 1 + contacter les utilisateurs'],
+    ['Gestionnaire', 'niveau 2 + bloquer, bannir et publier des annonces'], ['Superviseur', 'niveau 3 + modifier les quotas et lire le journal'], ['Principal', 'tous les droits, dont les niveaux des admins']];
+  async function admins() {
+    const niveaux = await sbRpc('admin_niveaux_liste');
+    const de = (u) => u.num === 0 ? 5 : niveaux[u.id] || 3;
+    page('🛡️ Gestion des admins', `${btn('🕘 Actions des administrateurs', 'journal')}
+      <div class="card" style="flex-shrink:0"><h3>Niveaux d’autorisation</h3>${NIVEAUX.map(([t, d], i) => `<p><b>${i + 1}. ${t}</b> : ${d}</p>`).join('')}</div>
+      ${users.filter(u => u.admin).map(u => `<div class="card" style="flex-shrink:0"><b>${esc(u.nom)}</b>${me.principal && u.num !== 0
+        ? `<select data-niv="${esc(u.id)}">${NIVEAUX.slice(0, 4).map(([t], i) => `<option value="${i + 1}" ${de(u) === i + 1 ? 'selected' : ''}>${i + 1}. ${t}</option>`).join('')}</select>${btn('Enregistrer le niveau', 'niveau', u.id)}`
+        : `<p>Niveau ${de(u)} : ${NIVEAUX[de(u) - 1][0]}</p>`}</div>`).join('')}
+      <p class="muted small">Pour ajouter un admin : Utilisateurs → sa fiche → Nommer administrateur.</p>`);
+  }
+  async function journal() {
+    const l = await sbRpc('journal_lire');
+    page('🕘 Actions des administrateurs', l.map(x => `<p><b>${esc(x.nom)}</b> : ${esc(x.action)}${x.cible ? ' → ' + esc(x.cible) : ''}<br><span class="muted small">${new Date(x.le).toLocaleString('fr-FR')}</span></p>`).join('') || '<p>Aucune action enregistrée.</p>');
   }
 
   function list() {
@@ -3789,6 +3817,14 @@ document.addEventListener('keydown', (e) => {
     if (a === 'menu') return menu();
     if (a === 'forfaits') return forfaits();
     if (a === 'quotas') return quotas();
+    if (a === 'admins') return admins();
+    if (a === 'journal') return journal();
+    if (a === 'niveau') {
+      const n = Number(el.querySelector(`[data-niv="${id}"]`).value);
+      await sbRpc('admin_nommer', { p_user: id, p_admin: true, p_droits: n >= 3 ? ['voir', 'contacter', 'moderer'] : n === 2 ? ['voir', 'contacter'] : ['voir'] });
+      await sbRpc('admin_niveau_definir', { p_user: id, p_niveau: n });
+      await load(); toast('Niveau enregistré ✅'); return admins();
+    }
     if (a === 'qsave') {
       const niveaux = [0, 1, 2, 3].map(n => Object.fromEntries([...el.querySelectorAll(`[data-q="${n}"]`)].map(x =>
         [x.name, x.type === 'checkbox' ? x.checked : x.type === 'number' ? Math.max(0, Math.floor(Number(x.value) || 0)) : x.value.trim()])));
@@ -4152,6 +4188,20 @@ async function iaLecon(mode) {
   finally { iaOccupee = false; }
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-ia]'); if (b) iaLecon(b.dataset.ia); });
+</script>
+<script>
+/* ===== JOURNAL DES ADMINS ===== */
+(function () {
+  const appel = window.sbRpc;
+  const noms = { admin_nommer: (a) => a.p_admin ? 'Nomination / droits d’un admin' : 'Retrait du rôle admin', admin_sanction: (a) => 'Sanction : ' + a.p_action,
+    admin_contacter: () => 'Contact d’un utilisateur', admin_alias: () => 'Changement du nom affiché', support_traiter: (a) => a.p_traite ? 'Message marqué traité' : 'Message marqué non traité',
+    msg_supprimer: () => 'Suppression de messages', quota_reinitialiser: () => 'Remise à zéro des compteurs IA' };
+  window.sbRpc = async (name, args) => {
+    const r = await appel(name, args);
+    if (noms[name]) appel('journal_ajouter', { p_action: noms[name](args || {}), p_cible: args?.p_user || null }).catch(() => {});
+    return r;
+  };
+})();
 </script>
 </body>
 </html>
