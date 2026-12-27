@@ -2340,12 +2340,13 @@ document.addEventListener('keydown', (e) => {
     } catch (err) { toast(french(err.message), 4500); }
   });
 
-  const SECTIONS = [['gen', '🎨 Général'], ['conf', '🛡️ Confidentialité'], ['ai', '👤 Comptes et multi-IA'], ['study', '🎓 Paramètres pédagogiques'],
+  const SECTIONS = [['gen', '🎨 Général'], ['sons', '🔔 Sons et notifications'], ['conf', '🛡️ Confidentialité'], ['ai', '👤 Comptes et multi-IA'], ['study', '🎓 Paramètres pédagogiques'],
     ['adv', '🧰 Fonctions avancées'], ['policy', '🔒 Politique de confidentialité'], ['about', 'ℹ️ À propos']];
   window.reglages = SECTIONS;
   let section = null;
 
   const PAGES = {
+    sons: '<h3>🔔 Sons et notifications</h3><div style="display:flex;gap:8px"><button type="button" class="primary" data-volet="notifBox">Notification</button><button type="button" class="ghost" data-volet="sonBox">Son</button></div><div id="notifBox" class="row-actions"></div><div id="sonBox" class="row-actions" style="display:none"></div>',
     gen: '<h3>🕒 Date, heure et affichage</h3><div id="genBox" class="row-actions"></div>',
     conf: '<h3>🛡️ Visibilité et confidentialité</h3><div id="confBox" class="row-actions"></div>',
     policy: `<h3>🔒 Politique de confidentialité</h3>
@@ -3399,22 +3400,22 @@ document.addEventListener('keydown', (e) => {
   const original = renderSettings;
   renderSettings = function () {
     original();
-    const gen = document.getElementById('genBox');
-    if (!gen) return;
+    const gen = document.getElementById('genBox'), notif = document.getElementById('notifBox'), musiqueBox = document.getElementById('sonBox');
+    if (!gen && !notif) return;
     const adv = lire('mescours_adv', {});
     const coche = (k, l, def) => `<label><input type="checkbox" data-adv="${k}" ${(adv[k] ?? def) ? 'checked' : ''}> ${l}</label>`;
     const fond = (k, l) => `<label>${l}</label><input type="file" accept="image/*" data-fond="${k}">${fonds[k] ? `<button class="ghost" data-sansfond="${k}">Retirer cette image</button>` : ''}`;
     const tons = [...Object.entries(TONS).map(([k, t]) => [k, t[0]]), ...son.perso.map((p, i) => [String(i), '🎵 ' + p.nom])];
-    gen.insertAdjacentHTML('beforeend', `<div id="fondsBox" class="row-actions"><p><b>🖼️ Images d’arrière-plan</b></p>${fond('app', 'Application')}${fond('chat', 'Messagerie')}</div>
-      <p><b>🔔 Sons et notifications</b></p>
-      <label><input type="checkbox" id="musOn" ${window.musique?.on ? 'checked' : ''}> Son de l’application</label>
-      <label>Volume de l’application : <span id="musVal">${window.musique?.vol ?? 30}</span> %</label><input type="range" id="musVol" min="0" max="100" step="5" value="${window.musique?.vol ?? 30}">${coche('son', 'Son de notification', false)}${coche('vib', 'Vibration', true)}
-      <label>Son</label><select id="sonTon">${tons.map(([v, l]) => `<option value="${v}" ${son.ton === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+    if (gen) gen.insertAdjacentHTML('beforeend', `<div id="fondsBox" class="row-actions"><p><b>🖼️ Images d’arrière-plan</b></p>${fond('app', 'Application')}${fond('chat', 'Messagerie')}</div>`);
+    if (!notif) return;
+    notif.insertAdjacentHTML('beforeend', `${coche('son', 'Son de notification', false)}${coche('vib', 'Vibration', true)}      <label>Son</label><select id="sonTon">${tons.map(([v, l]) => `<option value="${v}" ${son.ton === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <label>Volume : <span id="volVal">${son.vol}</span> %</label><input type="range" id="sonVol" min="0" max="100" step="5" value="${son.vol}">
       <button class="ghost" data-son="test">▶️ Écouter</button>
       <label>Ajouter un son (3 au maximum, 300 Ko chacun)</label><input type="file" accept="audio/*" id="sonAjout">
       ${son.perso[son.ton] ? '<button class="ghost" data-son="nom">✏️ Renommer ce son</button><button class="ghost" data-son="suppr">🗑️ Supprimer ce son</button>' : ''}
       <p class="muted small">La notification de message fonctionne quand la discussion est ouverte.</p>`);
+    musiqueBox.insertAdjacentHTML('beforeend', `<label><input type="checkbox" id="musOn" ${window.musique?.on ? 'checked' : ''}> Son de l’application</label>
+      <label>Volume de l’application : <span id="musVal">${window.musique?.vol ?? 30}</span> %</label><input type="range" id="musVol" min="0" max="100" step="5" value="${window.musique?.vol ?? 30}">`);
   };
   const sauver = () => ecrire('mescours_son', son);
   document.addEventListener('input', (e) => {
@@ -4655,6 +4656,7 @@ async function empreinteEnLigne() {
   const D = {"← Précédent": ["← Previous", "← Anterior"], "Suivant →": ["Next →", "Siguiente →"], "🔄 Retourner": ["🔄 Flip", "🔄 Girar"], "Valider": ["Confirm", "Confirmar"], "Annuler": ["Cancel", "Cancelar"], "Fermer": ["Close", "Cerrar"], "Partager": ["Share", "Compartir"], "📌 À revoir": ["📌 To review", "📌 Para repasar"], "↻ Refaire le quiz complet": ["↻ Retake the quiz", "↻ Repetir el cuestionario"], "📚 Retour à mes cours": ["📚 Back to my lessons", "📚 Volver a mis cursos"], "💬 Expliquer avec l'IA": ["💬 Explain with AI", "💬 Explicar con IA"], "✨ Générer la leçon + le quiz": ["✨ Generate lesson + quiz", "✨ Crear lección y cuestionario"], "＋ Nouvelle leçon": ["＋ New lesson", "＋ Nueva lección"], "✨ Modifier avec IA": ["✨ Edit with AI", "✨ Editar con IA"], "Titre de la leçon": ["Lesson title", "Título de la lección"], "Matière": ["Subject", "Materia"], "❓ Questions": ["❓ Questions", "❓ Preguntas"], "💾 Enregistrer la leçon": ["💾 Save lesson", "💾 Guardar lección"], "🎨 Apparence": ["🎨 Appearance", "🎨 Apariencia"], "Thème": ["Theme", "Tema"], "🔑 Configuration Multi-IA": ["🔑 AI settings", "🔑 Configuración de IA"], "🎓 Paramètres pédagogiques": ["🎓 Learning settings", "🎓 Ajustes pedagógicos"], "Niveau de difficulté": ["Difficulty", "Dificultad"], "Nombre de questions": ["Number of questions", "Número de preguntas"], "💾 Sauvegarde": ["💾 Backup", "💾 Copia de seguridad"], "👤 Mon compte": ["👤 My account", "👤 Mi cuenta"], "Se connecter": ["Sign in", "Iniciar sesión"], "🔑 Se connecter": ["🔑 Sign in", "🔑 Iniciar sesión"], "Se déconnecter": ["Sign out", "Cerrar sesión"], "Créer un compte": ["Create account", "Crear cuenta"], "Mot de passe": ["Password", "Contraseña"], "Mot de passe oublié ?": ["Forgot password?", "¿Olvidaste la contraseña?"], "Continuer avec Google": ["Continue with Google", "Continuar con Google"], "🎨 Général": ["🎨 General", "🎨 General"], "🛡️ Confidentialité": ["🛡️ Privacy", "🛡️ Privacidad"], "👤 Comptes et multi-IA": ["👤 Accounts and AI", "👤 Cuentas e IA"], "🧰 Fonctions avancées": ["🧰 Advanced features", "🧰 Funciones avanzadas"], "🔒 Politique de confidentialité": ["🔒 Privacy policy", "🔒 Política de privacidad"], "ℹ️ À propos": ["ℹ️ About", "ℹ️ Acerca de"], "‹ Tous les réglages": ["‹ All settings", "‹ Todos los ajustes"], "Déverrouiller": ["Unlock", "Desbloquear"], "👁️ Afficher": ["👁️ Show", "👁️ Mostrar"], "🙈 Masquer": ["🙈 Hide", "🙈 Ocultar"]};
   Object.assign(D, {"Mes Cours": ["My Lessons", "Mis Cursos"], "📚 Mes Cours": ["📚 My Lessons", "📚 Mis Cursos"], "Scanner / IA": ["Scan / AI", "Escanear / IA"], "📷 Scanner / IA": ["📷 Scan / AI", "📷 Escanear / IA"], "Tuteur Chat": ["Tutor chat", "Chat tutor"], "💬 Tuteur IA": ["💬 AI tutor", "💬 Tutor IA"], "Amis": ["Friends", "Amigos"], "👥 Amis": ["👥 Friends", "👥 Amigos"], "🟢 En ligne": ["🟢 Online", "🟢 En línea"], "Bonjour 👋": ["Hello 👋", "Hola 👋"], "Profil": ["Profile", "Perfil"], "Paramètres": ["Settings", "Ajustes"], "Progression": ["Progress", "Progreso"], "Classement": ["Ranking", "Clasificación"], "Mes informations": ["My information", "Mis datos"], "Nom affiché": ["Display name", "Nombre visible"], "Non renseigné": ["Not provided", "Sin indicar"], "École": ["School", "Escuela"], "Niveau / classe": ["Level / grade", "Nivel / curso"], "Ville": ["City", "Ciudad"], "À propos de moi": ["About me", "Sobre mí"], "✏️ Modifier": ["✏️ Edit", "✏️ Editar"], "Privé par défaut (voir Confidentialité). Ne publie ni adresse ni téléphone.": ["Private by default (see Privacy). Do not post your address or phone number.", "Privado por defecto (ver Privacidad). No publiques tu dirección ni teléfono."], "🤖 Studio IA multimodal": ["🤖 AI studio", "🤖 Estudio de IA"], "Texte": ["Text", "Texto"], "Fournisseur actif :": ["Active provider:", "Proveedor activo:"], "Ton tuteur IA": ["Your AI tutor", "Tu tutor IA"], "Pose n'importe quelle question : une notion floue, un exercice, une méthode…": ["Ask anything: an unclear idea, an exercise, a method…", "Pregunta lo que quieras: un concepto, un ejercicio, un método…"], "Astuces Pythagore": ["Pythagoras tips", "Trucos de Pitágoras"], "Un exercice": ["An exercise", "Un ejercicio"], "Connecte-toi pour discuter avec tes amis.": ["Sign in to chat with your friends.", "Inicia sesión para chatear con tus amigos."], "🕒 Date, heure et affichage": ["🕒 Date, time and display", "🕒 Fecha, hora y pantalla"], "🌍 Langage": ["🌍 Language", "🌍 Idioma"], "Heure au format 12 h": ["12-hour clock", "Reloj de 12 horas"], "Texte des messages plus grand": ["Larger message text", "Texto de mensajes más grande"], "Interligne aéré": ["Wider line spacing", "Más interlineado"], "Affichage compact": ["Compact view", "Vista compacta"], "Réduire les animations": ["Reduce animations", "Reducir animaciones"], "Fond des discussions": ["Chat background", "Fondo del chat"], "Par défaut": ["Default", "Predeterminado"], "Vert": ["Green", "Verde"], "Bleu": ["Blue", "Azul"], "Couleur principale": ["Main colour", "Color principal"], "Couleur personnalisée": ["Custom colour", "Color personalizado"]});
   Object.assign(D, {"⚙️ Paramètres": ["⚙️ Settings", "⚙️ Ajustes"], "🎨 Couleurs": ["🎨 Colours", "🎨 Colores"], "🌙 Sombre": ["🌙 Dark", "🌙 Oscuro"], "☀️ Clair": ["☀️ Light", "☀️ Claro"], "📜 Sépia": ["📜 Sepia", "📜 Sepia"], "🖼️ Images d’arrière-plan": ["🖼️ Background images", "🖼️ Imágenes de fondo"], "Messagerie": ["Messaging", "Mensajería"], "Noir intense (avec le thème sombre)": ["True black (dark theme)", "Negro intenso (tema oscuro)"], "Contraste renforcé": ["High contrast", "Alto contraste"], "Bloc du haut": ["Top bar", "Barra superior"], "Opacité :": ["Opacity:", "Opacidad:"], "Menu du bas": ["Bottom menu", "Menú inferior"], "Blocs (leçons, cartes)": ["Blocks (lessons, cards)", "Bloques (lecciones, tarjetas)"], "Panneau du profil et menus": ["Profile panel and menus", "Panel de perfil y menús"], "Messages envoyés": ["Sent messages", "Mensajes enviados"], "Messages reçus": ["Received messages", "Mensajes recibidos"], "Rétablir les couleurs des blocs": ["Reset block colours", "Restablecer colores"], "Taille du texte —": ["Text size —", "Tamaño del texto —"], "✨ Personnalisation avancée": ["✨ Advanced customisation", "✨ Personalización avanzada"], "Police": ["Font", "Fuente"], "Espacement des lignes": ["Line spacing", "Interlineado"], "Vitesse de lecture audio": ["Audio playback speed", "Velocidad de audio"], "Grands boutons": ["Large buttons", "Botones grandes"], "Angles carrés": ["Square corners", "Esquinas rectas"], "Garder l’écran allumé": ["Keep screen on", "Mantener pantalla encendida"], "Réinitialiser cette personnalisation": ["Reset customisation", "Restablecer personalización"], "🔔 Sons et notifications": ["🔔 Sounds and notifications", "🔔 Sonidos y notificaciones"], "Son de notification": ["Notification sound", "Sonido de notificación"], "Vibration": ["Vibration", "Vibración"], "Son": ["Sound", "Sonido"], "Volume :": ["Volume:", "Volumen:"], "▶️ Écouter": ["▶️ Play", "▶️ Escuchar"], "Ajouter un son (3 au maximum, 300 Ko chacun)": ["Add a sound (up to 3, 300 KB each)", "Añadir un sonido (máx. 3, 300 KB)"], "La notification de message fonctionne quand la discussion est ouverte.": ["Message notifications work while the chat is open.", "Las notificaciones funcionan con el chat abierto."]});
+  Object.assign(D, {"🔔 Sons et notifications": ["🔔 Sounds and notifications", "🔔 Sonidos y notificaciones"], "Son de l’application": ["App music", "Música de la aplicación"], "Notification": ["Notification", "Notificación"]});
   const NOMS = { fr: 'Français', en: 'English', es: 'Español' };
   let langue = 'fr';
   try { langue = localStorage.getItem('mescours_langue') || 'fr'; } catch (e) {}
@@ -4731,6 +4733,16 @@ async function empreinteEnLigne() {
   });
   fond.onerror = () => { if (etat.on) toast('Musique introuvable : ajoute musique.mp3 à côté de index.html.', 5000); };
 })();
+</script>
+<script>
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-volet]');
+  if (!b) return;
+  document.querySelectorAll('[data-volet]').forEach((x) => {
+    x.className = x === b ? 'primary' : 'ghost';
+    document.getElementById(x.dataset.volet).style.display = x === b ? '' : 'none';
+  });
+});
 </script>
 </body>
 </html>
