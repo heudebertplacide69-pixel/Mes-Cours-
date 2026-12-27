@@ -1369,6 +1369,7 @@ function askAI(prompt) {
 function renderEditor() {
   $('#main').innerHTML = `
     <button class="primary" data-act="new-lesson">＋ Nouvelle leçon</button>
+    <button class="ghost" data-ia="creer">✨ Éditer avec IA</button>
     <div style="display:flex;flex-direction:column;gap:10px;">
       ${state.lessons.length ? state.lessons.map(l => `
         <div class="lesson-card">
@@ -1410,6 +1411,7 @@ function renderEditForm() {
   if (!d) { go('courses'); return; }
 
   $('#main').innerHTML = `
+    <button class="ghost" data-ia="modifier">✨ Modifier avec IA</button>
     <div class="card">
       <label>Titre de la leçon</label>
       <input data-f="title" value="${esc(d.title)}" placeholder="Ex : La photosynthèse">
@@ -2574,7 +2576,7 @@ document.addEventListener('keydown', (e) => {
     e.stopPropagation();
     const id = m.dataset.menu;
     if (!id) return run('new-lesson');
-    sheet([['✏️ Modifier', () => run('edit-lesson', id)], ['📤 Partager', () => shareLesson(getLesson(id), share)],
+    sheet([['✏️ Modifier', () => run('edit-lesson', id)], ['✨ Modifier avec IA', () => { run('edit-lesson', id); iaLecon('modifier'); }], ['📤 Partager', () => shareLesson(getLesson(id), share)],
       ['🗑️ Supprimer', () => { run('del-lesson', id); if (!getLesson(id)) go('courses'); }]]);
   }, true);
 
@@ -2632,7 +2634,7 @@ document.addEventListener('keydown', (e) => {
     f = document.createElement('div');
     f.className = 'fab';
     f.innerHTML = '<button aria-label="Ajouter">+</button><button aria-label="Actualiser">🔄</button>';
-    f.children[0].onclick = () => menu([['👤 Ajouter un(e) ami(e)', addFriend], ['📷 Scanner un code QR', scan],
+    f.children[0].onclick = () => menu([['👤 Ajouter un(e) ami(e)', addFriend], ['👥 Nouveau groupe', () => { const b = document.createElement('button'); b.dataset.grp = 'new'; document.body.appendChild(b); b.click(); b.remove(); }], ['📷 Scanner un code QR', scan],
       ['🔳 Mon code QR', myCode], ['📤 Partager mon code', share]]);
     f.children[1].onclick = () => load().then(() => toast('Actualisé'));
     $('app').appendChild(f);
@@ -2703,6 +2705,20 @@ document.addEventListener('keydown', (e) => {
     } catch (e) { toast(e.message, 4500); friends = friends || []; }
     draw();
   }
+  let occupe = false;
+  setInterval(async () => {
+    const q = $('amiFind');
+    if (occupe || !on() || friend || !friends || !sbUser() || document.hidden || !navigator.onLine || !q || q.value || document.activeElement === q || document.querySelector('.sheet')) return;
+    occupe = true;
+    try {
+      const list = await sbRpc('ami_liste'), neufs = {};
+      await Promise.all(list.filter(f => f.statut === 'acceptee').map(async f => { neufs[f.ami] = (await sbRpc('ami_boite', { p_ami: f.ami })).slice(-1)[0]; }));
+      if (JSON.stringify([list, neufs]) !== JSON.stringify([friends, Object.fromEntries(Object.keys(neufs).map(k => [k, last[k]]))])) {
+        friends = list; Object.assign(last, neufs);
+        if (on() && !friend && $('amiFind') && !$('amiFind').value && document.activeElement !== $('amiFind')) draw();
+      }
+    } catch (e) {} finally { occupe = false; }
+  }, 10000);
   async function refreshChat(force) {
     const id = friend && friend.ami;
     if (!id) return;
@@ -2724,7 +2740,7 @@ document.addEventListener('keydown', (e) => {
   function open(f) {
     friend = f; msgs = []; draw(); refreshChat(true);
     clearInterval(timer);
-    timer = setInterval(() => { if (!on() || !friend) return clearInterval(timer); if (opt.auto && !document.hidden) refreshChat(); }, 8000);
+    timer = setInterval(() => { if (!on() || !friend) return clearInterval(timer); if (opt.auto && !document.hidden) refreshChat(); }, 10000);
   }
   async function send() {
     const input = $('amiText'), text = input.value.trim();
@@ -3627,7 +3643,7 @@ document.addEventListener('keydown', (e) => {
     const search = document.getElementById('amiFind');
     if (!search || document.getElementById('grpNew')) return;
     const list = search.nextElementSibling;
-    list.insertAdjacentHTML('afterbegin', `<button class="row" id="grpNew" data-grp="new"><i style="background:#7c4dff">＋</i><span><b>Nouveau groupe</b></span></button>`
+    list.insertAdjacentHTML('afterbegin', '<span id="grpNew" data-grp="marque" hidden></span>'
       + groups.map(g => `<button class="row" data-grp="open" data-id="${g.id}" style="background:rgba(124,77,255,.14)"><i style="background:#7c4dff">👥</i><span><b style="color:#a98bff">${esc(g.nom)}</b><small>Groupe</small></span></button>`).join(''));
   }
   async function refresh() {
@@ -3794,8 +3810,17 @@ document.addEventListener('keydown', (e) => {
   }
 
   // Annonces : lues par tous, écrites par les admins seulement
+  let vue = '', vu = '';
+  setInterval(async () => {
+    if (!el || !vue || document.hidden || !navigator.onLine || [...el.querySelectorAll('textarea, input')].some(x => x.value || x === document.activeElement) || el.querySelector('img, video, audio')) return;
+    try {
+      const v = vue, data = JSON.stringify(await sbRpc({ annonces: 'annonce_liste', write: 'support_miens', inbox: 'support_boite' }[v]));
+      if (el && vue === v && data !== vu) await { annonces, write, inbox }[v]();
+    } catch (e) {}
+  }, 10000);
   async function annonces() {
     const list = await sbRpc('annonce_liste');
+    vue = 'annonces'; vu = JSON.stringify(list);
     const nom = { photo: '📷 Voir la photo', video: '🎬 Lire la vidéo', son: '🎵 Écouter le son' };
     screen('Annonces', 'Seuls les admins peuvent envoyer',
       feed(list.map(m => `<div class="msg bot">${m.texte ? `<span style="white-space:pre-wrap">${esc(m.texte)}</span>` : ''}${m.type ? btn(nom[m.type], 'media', m.id) : ''}<span class="meta">${esc(m.auteur)} · ${date(m.cree_le)}</span>${admin ? btn('🗑️ Supprimer', 'anndel', m.id) : ''}</div>`).join('') || '<p style="text-align:center">Aucune annonce.</p>'),
@@ -3824,6 +3849,7 @@ document.addEventListener('keydown', (e) => {
 
   async function write() {
     const mine = await sbRpc('support_miens');
+    vue = 'write'; vu = JSON.stringify(mine);
     const n = await counts();
     screen('Messages des utilisateurs', `${n ? n + ' · ' : ''}1 message par jour, lu par les admins`,
       feed(mine.map(m => `<div data-mid="sup:${Number(m.id)}" class="msg user"><span style="white-space:pre-wrap">${esc(m.texte)}</span><span class="meta">${date(m.cree_le)}${m.traite ? ' ✓✓' : ' ✓'}</span></div>`).join('') || '<p style="text-align:center">Aucun message.</p>'),
@@ -3841,6 +3867,7 @@ document.addEventListener('keydown', (e) => {
   }
   async function inbox() {
     box = await sbRpc('support_boite');
+    vue = 'inbox'; vu = JSON.stringify(box);
     const select = (k, opts) => `<select data-supf="${k}" style="flex:1;min-width:0">${opts.map(([v, t]) => `<option value="${v}" ${filter[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
     const n = await counts();
     screen('Messages des utilisateurs', `${n ? n + ' · ' : ''}${box.filter(m => !m.traite).length} non traité(s)`,
@@ -3873,7 +3900,8 @@ document.addEventListener('keydown', (e) => {
     const { sup: a, id } = b.dataset;
     b.disabled = true;
     try {
-      if (a === 'close') { el.remove(); el = null; }
+      if (a === 'close') { el.remove(); el = null; vue = ''; }
+      if (a === 'members' || a === 'ai') vue = '';
       if (a === 'write') await write();
       if (a === 'members' && admin) await membres();
       if (a === 'annonces') await annonces();
@@ -3990,6 +4018,58 @@ document.addEventListener('keydown', (e) => {
   document.addEventListener('mousedown', (e) => { if (e.target.closest('[data-ami="send"],[data-grp="send"],[data-sup="send"],[data-sup="annsend"]')) e.preventDefault(); });
   document.addEventListener('change', (e) => { if (e.target.id === 'annFile' && e.target.files[0]) document.getElementById('annText').placeholder = '📎 ' + e.target.files[0].name; });
 })();
+</script>
+<script>
+/* ===== SAUVEGARDE AUTOMATIQUE (10 s) ===== */
+(function () {
+  const KEY = 'mescours_brouillon';
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };
+  function garder() {
+    save();
+    if (state.draft) { try { localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), d: state.draft })); } catch (e) {} }
+  }
+  setInterval(garder, 10000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) garder(); });
+  window.addEventListener('pagehide', garder);
+  const commencer = startEdit, enregistrer = saveDraft;
+  startEdit = function (lesson) {
+    const b = read();
+    commencer(lesson);
+    if (b && b.d.id === state.draft.id && b.t > (lesson?.updatedAt || 0) && (b.d.title || b.d.content) && confirm('Reprendre le brouillon non enregistré ?')) { state.draft = b.d; renderEditForm(); }
+  };
+  saveDraft = function () { enregistrer(); if (!state.draft) localStorage.removeItem(KEY); };
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-act="cancel-edit"]')) localStorage.removeItem(KEY); }, true);
+})();
+
+/* ===== ÉDITER / MODIFIER AVEC IA ===== */
+let iaOccupee = false;
+async function iaLecon(mode) {
+  if (iaOccupee) return;
+  const modif = mode === 'modifier', draft = modif ? state.draft : null;
+  if (modif && !draft) return;
+  const demande = (prompt(modif ? 'Que faut-il modifier ? (ex. : simplifie, corrige, ajoute 3 questions)' : 'Quel est le sujet de la leçon ?') || '').trim();
+  if (!demande) return;
+  iaOccupee = true;
+  toast('✨ L’IA travaille…', 6000);
+  try {
+    const avant = JSON.stringify(draft);
+    const r = extractJSON(String(await aiText({
+      system: 'Tu rédiges des leçons en français. Réponds uniquement en JSON : {"title":"","subject":"","content":"texte avec ## titres et - puces","cards":[{"front":"","back":""}],"questions":[{"type":"single ou multi","question":"","options":["",""],"answer":[0],"explanation":""}]}. answer contient les numéros des bonnes options, à partir de 0. Pour une modification, renvoie la leçon entière et garde ce qui n’est pas à changer.',
+      messages: [{ role: 'user', content: modif ? 'Leçon : ' + avant + '\n\nModification demandée : ' + demande : 'Crée une leçon avec flashcards et quiz sur : ' + demande }],
+      expectJson: true
+    })));
+    if (!r.title || !r.content || !Array.isArray(r.cards) || !Array.isArray(r.questions)) throw new Error('Réponse incomplète, réessaie.');
+    if (modif && (state.draft !== draft || JSON.stringify(draft) !== avant)) throw new Error('La leçon a changé pendant le travail de l’IA : relance la demande.');
+    localStorage.removeItem('mescours_brouillon');
+    startEdit(null);
+    Object.assign(state.draft, { title: String(r.title), subject: String(r.subject || ''), content: String(r.content),
+      cards: r.cards, questions: r.questions.map(q => ({ ...blankQuestion(), ...q })) }, draft ? { id: draft.id, createdAt: draft.createdAt } : {});
+    renderEditForm();
+    toast('Vérifie puis enregistre la leçon ✅', 4000);
+  } catch (e) { toast(e.message, 4500); }
+  finally { iaOccupee = false; }
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-ia]'); if (b) iaLecon(b.dataset.ia); });
 </script>
 </body>
 </html>
