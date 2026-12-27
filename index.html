@@ -487,6 +487,15 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 
 /* ------------------------- CONSTANTES ------------------------- */
 const LS_KEY = 'leconsquiz_v1';
+/* IA qui lisent les PDF ET les images. Les autres sont « texte » (ou images seulement).
+   Si le serveur envoie m.fichiers (true/false), sa valeur est prioritaire. Sinon on se fie au nom. */
+const IA_PDF_IMAGES = /gemini|claude-(3[.-][5-9]|(sonnet|opus|haiku)-[4-9]|[4-9])|gpt-(4o|4\.1|5)/i;
+const IA_EXCLUS = /embed|tts|audio|realtime|transcribe|image-gen|gpt-oss/i;
+const litFichiers = (m) => typeof m.fichiers === 'boolean' ? m.fichiers : IA_PDF_IMAGES.test(m.id) && !IA_EXCLUS.test(m.id);
+const IA_IMAGES = /vision|[-\/]vl\b|qwen[\d.]*-?vl|llama-4|llama-3\.2-(11|90)b|pixtral|gemma-?[34]|mistral-(small|medium)-3|claude-3/i;
+const litImages = (m) => litFichiers(m) || (typeof m.image === 'boolean' ? m.image : IA_IMAGES.test(m.id) && !IA_EXCLUS.test(m.id));
+/* Un admin n'utilise jamais un modèle « texte uniquement » */
+const fournisseurAdmin = (s) => s.provider === 'gemini' || (s.provider === 'openrouter' && litImages({ id: s.openrouterModel || '' }));
 const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.0-flash', 'gemini-1.5-flash'];
 const ACCENTS = [
   { name: 'WhatsApp', v: '#25D366' },
@@ -1561,9 +1570,13 @@ function renderSettings() {
 
       <label>Fournisseur actif</label>
       <select data-s="provider">
-        <option value="gemini" ${s.provider === 'gemini' ? 'selected' : ''}>Google Gemini (gemini-3.5-flash-lite)</option>
-        <option value="deepseek" ${s.provider === 'deepseek' ? 'selected' : ''}>DeepSeek (deepseek-chat)</option>
-        <option value="openrouter" ${s.provider === 'openrouter' ? 'selected' : ''}>OpenRouter / Compatible OpenAI</option>
+        <optgroup label="Lisent les PDF et les images">
+          <option value="gemini" ${s.provider === 'gemini' ? 'selected' : ''}>Google Gemini (gemini-3.5-flash-lite)</option>
+        </optgroup>
+        <optgroup label="Autres fournisseurs">
+          <option value="deepseek" data-texte ${s.provider === 'deepseek' ? 'selected' : ''}>DeepSeek (deepseek-chat)</option>
+          <option value="openrouter" data-texte ${s.provider === 'openrouter' ? 'selected' : ''}>OpenRouter / Compatible OpenAI</option>
+        </optgroup>
       </select>
 
       <label>Clé API Gemini</label>
@@ -2373,7 +2386,10 @@ document.addEventListener('keydown', (e) => {
   const ownAI = aiText;
   aiText = async function (req) {
     const s = state.settings;
-    if (!session || req.image || s.keys[s.provider]) return ownAI(req);
+    if (!session || req.image) return ownAI(req);
+    const admin = await estAdmin();
+    if (admin && !fournisseurAdmin(s) && s.keys.gemini) return geminiText(req.system, req.messages, null, req.expectJson, s.keys.gemini);
+    if (s.keys[s.provider] && (!admin || fournisseurAdmin(s))) return ownAI(req);
     if (Date.now() / 1000 > session.expires_at - 60) {
       keep(await api('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token }));
     }
@@ -2381,10 +2397,12 @@ document.addEventListener('keydown', (e) => {
     if (req.system) msgs.push({ role: 'system', content: req.system +
       (req.expectJson ? '\n\nRéponds UNIQUEMENT par un objet JSON valide, sans texte autour, sans balises markdown.' : '') });
     req.messages.forEach(m => msgs.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
+    try { await sbRpc('quota_consommer', { p_car: msgs.reduce((n, m) => n + String(m.content).length, 0) }); }
+    catch (e) { if (!/could not find|PGRST202/i.test(e.message)) throw e; } // SQL des quotas pas encore installé
     const r = await fetch(URL_SB + '/functions/v1/ia', {
       method: 'POST',
       headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: msgs, model: chosen() })
+      body: JSON.stringify({ messages: msgs, model: admin ? await modeleAdmin() : chosen() })
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.text) throw new Error(data.error || data.message || 'IA partagée : erreur ' + r.status);
@@ -2396,14 +2414,32 @@ document.addEventListener('keydown', (e) => {
   let models = null, modelsError = '';
   const chosen = () => localStorage.getItem('mescours_model') || 'auto';
 
+  let adminDe = '', adminOui = false;
+  async function estAdmin() {
+    if (!session) return false;
+    if (adminDe !== session.user.id) {
+      adminOui = !!(await sbRpc('admin_moi')).admin;
+      adminDe = session.user.id;
+    }
+    return adminOui;
+  }
+  async function modeleAdmin() {
+    if (!models) await loadModels();
+    const ok = (models || []).filter(litImages);
+    if (ok.some(m => m.id === chosen())) return chosen();
+    if (!ok.length) throw new Error('Aucun modèle capable de lire les images n’est disponible.');
+    return ok[Math.floor(Math.random() * ok.length)].id;
+  }
+
   function modelCard() {
     if (!session) return '<h3>🤖 Modèle IA</h3><p>Connecte-toi pour voir les modèles disponibles.</p>';
     if (!models) return `<h3>🤖 Modèle IA</h3><p>${esc(modelsError || 'Chargement des modèles…')}</p>`;
     const option = (id, nom) => `<option value="${esc(id)}" ${id === chosen() ? 'selected' : ''}>${esc(nom)}</option>`;
-    const groups = [...new Set(models.map(m => m.famille))].map(f =>
-      `<optgroup label="${esc(f)}">${models.filter(m => m.famille === f).map(m => option(m.id, m.nom)).join('')}</optgroup>`).join('');
+    const admin = !!session && adminDe === session.user.id && adminOui;
+    const groupe = (titre, liste) => liste.length ? `<optgroup label="${titre}">${liste.map(m => option(m.id, `${m.nom} (${m.famille})`)).join('')}</optgroup>` : '';
     return `<h3>🤖 Modèle IA</h3><label>Qui répond ?</label>
-      <select id="sharedModel">${option('auto', '🎲 Au hasard (modèles adaptés aux cours)')}${groups}</select>`;
+      <select id="sharedModel">${option('auto', admin ? '🎲 Au hasard (hors texte uniquement)' : '🎲 Au hasard (modèles adaptés aux cours)')}${
+        groupe('Lisent les PDF et les images', models.filter(litFichiers))}${groupe('Lisent les images', models.filter(m => !litFichiers(m) && litImages(m)))}${admin ? '' : groupe('Texte uniquement', models.filter(m => !litImages(m)))}</select>`;
   }
 
   async function loadModels() {
@@ -2412,6 +2448,7 @@ document.addEventListener('keydown', (e) => {
       if (Date.now() / 1000 > session.expires_at - 60) {
         keep(await api('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token }));
       }
+      await estAdmin().catch(() => {});
       models = (await api('/functions/v1/ia', null, session.access_token)).models || null;
       modelsError = models ? '' : 'Aucun modèle reçu.';
     } catch (e) { modelsError = 'Impossible de charger les modèles. Rouvre les Réglages.'; }
@@ -2424,6 +2461,14 @@ document.addEventListener('keydown', (e) => {
   });
 
   window.sbUser = () => session && session.user;
+  new MutationObserver(async () => {
+    const sel = document.querySelector('select[data-s="provider"]');
+    if (!sel || sel.dataset.vu) return;
+    sel.dataset.vu = '1';
+    if (!(await estAdmin().catch(() => false))) return;
+    sel.querySelectorAll('[data-texte]').forEach(o => o.disabled = !fournisseurAdmin({ ...state.settings, provider: o.value }));
+    if (!fournisseurAdmin(state.settings)) { sel.value = 'gemini'; applySetting('provider', 'gemini'); }
+  }).observe(document.getElementById('main'), { childList: true, subtree: true });
   window.sbFiche = async () => {
     await sbRpc('ami_mon_code');
     return api('/rest/v1/fiches?select=donnees,publics&user_id=eq.' + session.user.id, null, session.access_token);
@@ -3677,9 +3722,33 @@ document.addEventListener('keydown', (e) => {
   const show = (html) => { el.firstChild.innerHTML = html; el.firstChild.scrollTop = 0; };
   const rate = (u) => u.total ? Math.round(100 * u.bons / u.total) : 0;
 
+  const FORFAITS = [['Niveau 1', 'Utilisateurs gratuits'], ['Niveau 2', 'Utilisateurs payants'], ['Niveau 3', 'Utilisateurs premium']];
+  function menu() {
+    show(`${btn('✕ Fermer', 'close')}<h3>🛡️ Administration</h3>
+      ${btn('👥 Utilisateurs', 'list')}${btn('🎟️ Gestion des forfaits', 'forfaits')}${btn('💲 Comptes', 'comptes')}${btn('📊 Quotas API', 'quotas')}${btn('… Autres', 'autres')}
+      ${me.principal ? '<p>Mon nom affiché</p>' + btn('admin', 'alias', 1) + btn('user 00000000', 'alias', 0) : ''}`);
+  }
+  function page(titre, corps) { show(`${btn('‹ Retour', 'menu')}<h3>${titre}</h3>${corps}`); }
+  const forfaits = () => page('🎟️ Gestion des forfaits', FORFAITS.map(([n, t]) =>
+    `<div class="card" style="flex-shrink:0"><h3>${n}</h3><p>${t}</p><p class="muted small">Paramètres non définis pour l’instant.</p></div>`).join(''));
+
+  const LIMITES = [['minute', 'Requêtes par minute'], ['heure', 'Requêtes par heure'], ['jour', 'Requêtes par jour'], ['semaine', 'Requêtes sur 7 jours'], ['mois', 'Requêtes sur 30 jours'], ['car', 'Caractères maximum par requête'], ['car_jour', 'Caractères par jour']];
+  async function quotas() {
+    const q = await sbRpc('quota_lire');
+    const nombre = (n, k, t) => `<label>${t}</label><input type="number" min="0" data-q="${n}" name="${k}" value="${Number(q.config[n]?.[k]) || 0}">`;
+    const coche = (n, k, t, def) => `<label style="display:block"><input type="checkbox" data-q="${n}" name="${k}" ${(q.config[n]?.[k] ?? def) ? 'checked' : ''}> ${t}</label>`;
+    const carte = (titre, html) => `<div class="card" style="flex-shrink:0"><h3>${titre}</h3>${html}</div>`;
+    page('📊 Quotas API', `<p class="muted small">IA partagée. 0 = illimité.</p>
+      ${carte('Consommation', `<p>Aujourd’hui (24 h) : ${q.jour} requête(s)<br>30 jours : ${q.mois} requête(s)</p>${q.top.map(u => `<p class="muted small">${esc(u.nom)} : ${u.n}</p>`).join('')}`)}
+      ${carte('Réglages globaux', coche(0, 'actif', 'IA partagée activée', true) + coche(0, 'admins_exempts', 'Admins sans limite', true)
+        + nombre(0, 'jour', 'Total par jour, tous utilisateurs') + nombre(0, 'mois', 'Total sur 30 jours, tous utilisateurs')
+        + `<label>Message quand une limite est atteinte</label><input data-q="0" name="message" maxlength="200" value="${esc(q.config[0]?.message || '')}">`)}
+      ${FORFAITS.map(([n, t], i) => carte(`${n} : ${t}`, coche(i + 1, 'actif', 'Accès à l’IA partagée', true) + LIMITES.map(([k, l]) => nombre(i + 1, k, l)).join(''))).join('')}
+      ${btn('💾 Enregistrer', 'qsave')}${btn('♻️ Remettre les compteurs à zéro', 'qreset')}`);
+  }
+
   function list() {
-    show(`${btn('✕ Fermer', 'close')}<h3>🛡️ Administration</h3><p>${users.length} utilisateur(s)</p>
-      ${me.principal ? '<p>Mon nom affiché</p>' + btn('admin', 'alias', 1) + btn('user 00000000', 'alias', 0) : ''}
+    show(`${btn('‹ Retour', 'menu')}<h3>👥 Utilisateurs</h3><p>${users.length} utilisateur(s)</p>
       ${me.droits.includes('voir') ? btn('🏆 Classement complet', 'rank') : ''}
       <input type="text" id="admFind" placeholder="Rechercher (nom ou e-mail)">
       ${users.map(u => `<button class="ghost adm-user" data-adm="user" data-id="${esc(u.id)}" data-q="${esc((u.nom + ' ' + (u.compte?.['e-mail'] || '')).toLowerCase())}">${esc(u.nom || '?')}${u.admin ? ' 🛡️' : ''}${u.statut ? ' 🚫' : ''}</button>`).join('')}`);
@@ -3713,12 +3782,25 @@ document.addEventListener('keydown', (e) => {
       el.style.cssText = 'position:fixed;inset:0;z-index:46;background:var(--bg);';
       el.innerHTML = '<div style="height:100%;max-width:640px;margin:auto;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px">Chargement…</div>';
       document.body.appendChild(el);
-      await load(); return list();
+      await load();
+      if (!me.admin) { el.remove(); el = null; return; }
+      return menu();
     }
+    if (a === 'menu') return menu();
+    if (a === 'forfaits') return forfaits();
+    if (a === 'quotas') return quotas();
+    if (a === 'qsave') {
+      const niveaux = [0, 1, 2, 3].map(n => Object.fromEntries([...el.querySelectorAll(`[data-q="${n}"]`)].map(x =>
+        [x.name, x.type === 'checkbox' ? x.checked : x.type === 'number' ? Math.max(0, Math.floor(Number(x.value) || 0)) : x.value.trim()])));
+      await sbRpc('quota_enregistrer', { p_config: niveaux }); toast('Quotas enregistrés ✅'); return quotas();
+    }
+    if (a === 'qreset') { if (confirm('Remettre tous les compteurs à zéro ?')) { await sbRpc('quota_reinitialiser'); await quotas(); } return; }
+    if (a === 'comptes') return page('💲 Comptes', '<p class="muted">Contenu à définir.</p>');
+    if (a === 'autres') return page('… Autres', '<p class="muted">Contenu à définir.</p>');
     if (a === 'list') return list();
     if (a === 'rank') return rank();
     if (a === 'user') return user(id);
-    if (a === 'alias') { await sbRpc('admin_alias', { p_alias: id === '1' }); await load(); return list(); }
+    if (a === 'alias') { await sbRpc('admin_alias', { p_alias: id === '1' }); await load(); toast('Fait ✅'); return menu(); }
     if (a === 'contact') { await sbRpc('admin_contacter', { p_user: id }); el.remove(); el = null; return toast('Contact ajouté : ouvre la conversation dans Amis.'); }
     if (!confirm('Confirmer ?')) return;
     if (a === 'name' || a === 'unname') await sbRpc('admin_nommer', { p_user: id, p_admin: a === 'name', p_droits: [...el.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value) });
