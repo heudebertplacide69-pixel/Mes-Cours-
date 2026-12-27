@@ -3511,5 +3511,116 @@ document.addEventListener('keydown', (e) => {
   document.addEventListener('click', (e) => { if (e.target.closest('[data-zr]')) { choix = {}; sauver(); render(); } });
 })();
 </script>
+<script>
+/* ===== GROUPES D'AMIS ===== */
+(function () {
+  let el = null, group = null, timer = 0, members = [], messages = [];
+  const q = (s) => el.querySelector(s);
+  const btn = (label, act, id = '') => `<button class="ghost" data-grp="${act}" data-id="${esc(String(id))}">${label}</button>`;
+  const friends = async () => (await sbRpc('ami_liste')).filter(f => f.statut === 'acceptee');
+  const checks = (list) => list.map(f => `<label style="display:block"><input type="checkbox" value="${esc(f.ami)}"> ${esc(f.nom || 'Ami')}</label>`).join('') || '<p>Aucun autre ami à ajouter.</p>';
+  const checked = () => [...el.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value);
+  const show = (html) => { if (el) q('.grp').innerHTML = html; };
+  function close() { clearInterval(timer); if (el) el.remove(); el = null; group = null; }
+
+  async function list() {
+    group = null; clearInterval(timer);
+    const [groups, fr] = await Promise.all([sbRpc('grp_liste'), friends()]);
+    show(`${btn('✕ Fermer', 'close')}<h3>👥 Mes groupes</h3>
+      ${groups.map(g => btn(esc(g.nom), 'open', g.id).replace('class="ghost"', `class="ghost" data-nom="${esc(g.nom)}" data-admin="${g.admin ? 1 : ''}"`)).join('') || '<p>Aucun groupe.</p>'}
+      <h3>Nouveau groupe</h3><input type="text" id="grpName" maxlength="40" placeholder="Nom du groupe">${checks(fr)}${btn('Créer le groupe', 'create')}`);
+  }
+
+  function bubbles() {
+    return messages.map(m => `<div class="msg ${m.moi ? 'user' : 'bot'}">${m.moi ? '' : `<b>${esc(m.auteur)}</b><br>`}${m.lecon
+      ? `📘 ${esc(String(m.lecon.title || 'Leçon'))}${m.moi ? '' : '<br>' + btn('Ajouter à mes cours', 'add', m.id)}`
+      : esc(m.texte)}</div>`).join('') || '<p>Aucun message.</p>';
+  }
+
+  async function open(redraw) {
+    const data = await sbRpc('grp_boite', { p_g: group.id });
+    if (!el || !group) return;
+    members = data.membres; messages = data.messages;
+    if (!redraw && q('#grpFeed')) { q('#grpFeed').innerHTML = bubbles(); return; } // garde le texte en cours de saisie
+    show(`${btn('‹ Mes groupes', 'list')}<h3>${esc(group.nom)}</h3>${btn('👤 Membres (' + members.length + ')', 'members')}
+      <div id="grpFeed" style="display:flex;flex-direction:column;gap:8px">${bubbles()}</div>
+      <input type="text" id="grpText" maxlength="300" placeholder="Message">${btn('Envoyer', 'send')}
+      <select id="grpLesson">${state.lessons.map(l => `<option value="${esc(l.id)}">${esc(l.title)}</option>`).join('')}</select>${btn('📤 Envoyer la leçon', 'lesson')}`);
+  }
+
+  async function showMembers() {
+    clearInterval(timer);
+    const others = group.admin ? (await friends()).filter(f => !members.some(m => m.id === f.ami)) : [];
+    const me = sbUser().id;
+    show(`${btn('‹ Retour', 'open', group.id)}<h3>Membres</h3>
+      ${members.map(m => `<p>${esc(m.nom)}${m.id === me ? ' (toi)' : group.admin ? ' ' + btn('Retirer', 'kick', m.id) : ''}</p>`).join('')}
+      ${group.admin ? '<h3>Ajouter</h3>' + checks(others) + btn('Ajouter au groupe', 'invite') : ''}
+      ${btn(group.admin ? '🗑️ Supprimer le groupe' : '🚪 Quitter le groupe', 'leave')}`);
+  }
+
+  function watch() {
+    clearInterval(timer);
+    timer = setInterval(() => { if (document.visibilityState === 'visible' && group) open().catch(() => {}); }, 10000);
+  }
+
+  async function act(b) {
+    const a = b.dataset.grp, id = b.dataset.id;
+    if (a === 'close') return close();
+    if (a === 'list') return list();
+    if (a === 'open') {
+      if (b.dataset.nom) group = { id: Number(id), nom: b.dataset.nom, admin: !!b.dataset.admin };
+      await open(true); return watch();
+    }
+    if (a === 'members') return showMembers();
+    if (a === 'create') {
+      if (!q('#grpName').value.trim()) return toast('Donne un nom au groupe.');
+      await sbRpc('grp_ajouter', { p_membres: checked(), p_nom: q('#grpName').value }); return list();
+    }
+    if (a === 'send') {
+      const text = q('#grpText').value;
+      if (!text.trim()) return;
+      await sbRpc('grp_envoyer', { p_g: group.id, p_texte: text }); q('#grpText').value = ''; return open();
+    }
+    if (a === 'lesson') {
+      const l = getLesson(q('#grpLesson').value);
+      if (!l) return;
+      await sbRpc('grp_envoyer', { p_g: group.id, p_lecon: l }); toast('Leçon envoyée ✅'); return open();
+    }
+    if (a === 'add') {
+      const m = messages.find(x => String(x.id) === id);
+      state.lessons.unshift(cleanLesson(m.lecon)); save(); return toast('Leçon ajoutée ✅');
+    }
+    if (a === 'invite') { await sbRpc('grp_ajouter', { p_membres: checked(), p_g: group.id }); await open(true); return watch(); }
+    if (!confirm('Confirmer ?')) return;
+    await sbRpc('grp_retirer', { p_g: group.id, p_membre: a === 'kick' ? id : null });
+    if (a === 'leave') return list();
+    await open(true); watch();
+  }
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-grp]');
+    if (!b || b.disabled) return;
+    if (b.dataset.grp === 'start') {
+      el = document.createElement('div');
+      el.className = 'sheet';
+      el.innerHTML = '<div class="grp" style="height:92%;overflow-y:auto">Chargement…</div>';
+      document.body.appendChild(el);
+    }
+    b.disabled = true;
+    try { await (b.dataset.grp === 'start' ? list() : act(b)); }
+    catch (err) { toast(err.message, 4500); if (b.dataset.grp === 'start') close(); }
+    finally { b.disabled = false; }
+  });
+
+  // Ajoute le bouton en haut de la liste d'amis, sans toucher au reste de l'écran Amis
+  const main = document.getElementById('main');
+  new MutationObserver(() => {
+    const search = document.getElementById('amiFind');
+    if (search && !document.getElementById('grpStart')) {
+      search.insertAdjacentHTML('beforebegin', '<button class="ghost" id="grpStart" data-grp="start">👥 Mes groupes</button>');
+    }
+  }).observe(main, { childList: true });
+})();
+</script>
 </body>
 </html>
