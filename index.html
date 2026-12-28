@@ -556,7 +556,7 @@ const TABS = [
   { id: 'courses',  icon: '📚', label: 'Mes Cours' },
   { id: 'scan',     icon: '📷', label: 'Scanner / IA' },
   { id: 'chat',     icon: '💬', label: 'Tuteur Chat' },
-  { id: 'friends',  icon: '👥', label: 'Amis' },
+  { id: 'friends',  icon: '👥', label: 'Social' },
 ];
 
 /* ------------------------- ÉTAT PAR DÉFAUT ------------------------- */
@@ -1091,9 +1091,9 @@ function renderTopbar() {
     ${back ? `<button class="icon-btn" data-act="back" data-to="${back.to}" data-id="${back.id || ''}">‹</button>` : ''}
     <div class="tb-title">${esc(title)}</div>
     <div class="net-badge" id="netBadge"></div>
-    <div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex-shrink:0">
+    <div style="position:relative;flex-shrink:0">
       <button class="me-btn" data-act="tab" data-tab="me" aria-label="Moi">${myPhoto()}</button>
-      <button class="ghost" data-pq-open data-pq-haut hidden style="width:auto;padding:2px 8px;font-size:.72em;white-space:nowrap" aria-label="Mon solde de points"></button>
+      <button class="ghost" data-pq-open data-pq-haut hidden style="position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);width:auto;min-height:0;margin:0;padding:0 5px;font-size:.6em;line-height:1.5;white-space:nowrap;background:var(--card)" aria-label="Mon solde de points"></button>
     </div>
   `;
   updateNetBadge();
@@ -1135,8 +1135,7 @@ function renderCourses() {
       <div class="hero-title">${new Date().getHours() >= 5 && new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir'} 👋</div>
       <div class="hero-sub">${state.lessons.length} leçon${state.lessons.length > 1 ? 's' : ''} · ${totalQ} question${totalQ > 1 ? 's' : ''}</div>
     </div>
-    <button type="button" class="ghost" data-defi="ouvrir" style="width:100%;margin-bottom:10px">🌐 Quiz en ligne</button>
-    <div class="lesson-list" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="lesson-list" style="display:flex;flex-direction:column;gap:10px;">
       ${state.lessons.length ? state.lessons.map((l, i) => `
         <div class="lesson-card" style="animation-delay:${i * 40}ms" data-act="open-lesson" data-id="${l.id}">
           <div class="lc-main">
@@ -3034,7 +3033,7 @@ document.addEventListener('keydown', (e) => {
   render = function () {
     if (!on()) { originalRender(); main().classList.toggle('chat-mode', state.route.name === 'chat'); fab(); return; }
     renderTopbar(); renderNav();
-    document.querySelector('#topbar .tb-title').textContent = '👥 Amis';
+    document.querySelector('#topbar .tb-title').textContent = '👥 Social';
     friend = null; draw(); load();
   };
   const originalSettings = renderSettings;
@@ -3580,7 +3579,7 @@ document.addEventListener('keydown', (e) => {
   const COULEURS = [['', 'Par défaut'], ['#ef4444', 'Rouge'], ['#d4af37', 'Doré'], ['#ffffff', 'Blanc'], ['#000000', 'Noir'], ['#2563eb', 'Bleu'],
     ['#16a34a', 'Vert'], ['#8b5cf6', 'Violet'], ['#ec4899', 'Rose'], ['#f97316', 'Orange'], ['#14b8a6', 'Turquoise'], ['#92400e', 'Marron'], ['#6b7280', 'Gris']];
   const ZONES = [['haut', 'Bloc du haut', '#topbar,#grpScreen .wa-head,#pqScreen .wa-head', 'var(--bg2)'], ['bas', 'Menu du bas', '#bottomnav', 'var(--bg2)'],
-    ['blocs', 'Blocs (leçons, cartes)', '#main .card,#main .lesson-card,#main .hero,#mePanel .card,.sheet .card,#grpScreen .card,#pqScreen .card', 'var(--card)'],
+    ['blocs', 'Blocs (leçons, cartes)', '#main .card,#main .lesson-card,#main .hero,#mePanel .card,.sheet .card,#grpScreen .card,#pqScreen .card,#mePanel .ghost,#pqScreen .ghost', 'var(--card)'],
     ['panneau', 'Panneau du profil et menus', '.sheet>div', 'var(--bg2)'], ['envoyes', 'Messages envoyés', '.msg.user', 'var(--accent)'], ['recus', 'Messages reçus', '.msg.bot', 'var(--card)'], ['fondchat', 'Fond des discussions', '.chat-messages', 'var(--bg)']];
   const DEFAUT = JSON.stringify({ haut: { c: 'dore', o: 75 }, bas: { c: 'dore', o: 100 }, blocs: { c: 'dore', o: 50 },
     panneau: { c: '#ffffff', o: 60 }, envoyes: { c: '#72d411', o: 100 }, recus: { c: '#ffffff', o: 100 }, fondchat: { c: 'ivoire', o: 45 } });
@@ -4101,12 +4100,15 @@ document.addEventListener('keydown', (e) => {
   });
 
   // Entrée « Administration » dans la liste d'amis, pour les administrateurs seulement
-  new MutationObserver(async () => {
-    const search = document.getElementById('amiFind');
-    if (!search || document.getElementById('admOpen')) return;
-    if (Date.now() - checked > 30000) { checked = Date.now(); try { me = await sbRpc('admin_moi'); } catch (e) { me = null; } }
-    if (me?.admin && !document.getElementById('admOpen') && search.isConnected) search.insertAdjacentHTML('beforebegin', '<button class="ghost" id="admOpen" data-adm="open">🛡️ Administration</button>');
-  }).observe(document.getElementById('main'), { childList: true });
+  async function boutonAdmin() {
+  const u = window.sbUser && sbUser(); if (!u) return;
+  const poser = (oui) => { const s = document.getElementById('amiFind'); if (oui && s && !document.getElementById('admOpen')) s.insertAdjacentHTML('beforebegin', '<button class="ghost" id="admOpen" data-adm="open">🛡️ Administration</button>'); };
+  const cle = 'estAdmin_' + u.id;
+  poser(localStorage.getItem(cle) === '1');
+  if (Date.now() - checked > 30000) { checked = Date.now(); try { me = await sbRpc('admin_moi'); localStorage.setItem(cle, me?.admin ? '1' : '0'); } catch (e) { checked = 0; return; } }
+  if (me?.admin) poser(true); else if (me) document.getElementById('admOpen')?.remove();
+}
+new MutationObserver(() => { if (document.getElementById('amiFind')) boutonAdmin(); }).observe(document.getElementById('main'), { childList: true, subtree: true });
 
   // Envoie le total des quiz pour le classement
   let sent = '';
@@ -5041,7 +5043,7 @@ document.addEventListener('click', (e) => {
     data = await sbRpc('defi_liste');
     ecran(`<h2>🌐 Quiz en ligne</h2><p>Ton solde : <b>${data.solde} points</b></p>
       ${data.admin ? bouton('＋ Nouveau défi', 'nouveau', '', 'primary') : ''}
-      ${data.defis.map(d => `<div class="card"><h3>${esc(d.titre)}</h3>
+      ${data.defis.map(d => `<div class="card" ${data.admin ? `data-gq="defi_gerer" data-id="${esc(String(d.id))}"` : ''}>${data.admin ? '<button class="ghost" data-gm style="float:right;width:auto" aria-label="Options">⋯</button>' : ''}<h3>${esc(d.titre)}</h3>
         <p class="muted small">${d.nb} questions · ${d.points} points · mise 5<br>${d.recompense ? '🎁 ' + esc(d.recompense) + '<br>' : ''}Jusqu’au ${new Date(d.fin).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</p>
         ${data.admin ? '' : d.score !== null ? `<p>Déjà joué : ${d.score}/${d.nb}</p>` : new Date(d.fin) < new Date() ? '<p>Terminé</p>' : bouton(d.inscrit ? 'Reprendre' : 'Participer (−5 points)', 'jouer', d.id, 'primary')}</div>`).join('') || '<p>Aucun défi pour le moment.</p>'}`);
   }
@@ -5277,7 +5279,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
   }
   async function liste() {
     const l = await sbRpc('pq_liste'), z = el && q('#pqListe');
-    if (z) z.innerHTML = l.map(x => `<div class="card"><h3>${esc(x.titre)}</h3><p class="small">${esc([x.matiere, x.categorie, x.niveau].filter(Boolean).join(' · '))} · récompense ${x.recompense} pts · ${x.nb} questions</p>
+    if (z) z.innerHTML = l.map(x => `<div class="card" ${x.mien ? `data-gq="pq_gerer" data-id="${x.id}"` : ''}>${x.mien ? '<button class="ghost" data-gm style="float:right;width:auto" aria-label="Options">⋯</button>' : ''}<h3>${esc(x.titre)}</h3><p class="small">${esc([x.matiere, x.categorie, x.niveau].filter(Boolean).join(' · '))} · récompense ${x.recompense} pts · ${x.nb} questions</p>
       ${x.mien ? `<p class="small">👥 ${x.stats.participants} · ✅ ${x.stats.victoires} · ❌ ${x.stats.defaites} · 🔁 ${x.stats.reessais}</p>` : x.gagne ? '<p class="small">Gagné ✅</p>' : x.reste > 0 ? b(`▶️ Jouer (1 pt) · ${x.reste} tentative(s)`, 'jouer', x.id) : '<p class="small">Plus de tentative</p>'}</div>`).join('') || '<p>Aucun quiz.</p>';
   }
   let projet = null;
@@ -5324,7 +5326,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
     } catch (err) { toast(err.message, 4500); }
     x.disabled = false;
   }
-  const solde = s => `🪙 ${s.solde} pts${s.admin ? ` · 🏷 ${s.badges}` : ''}`;
+  const solde = s => `🪙${s.solde}${s.admin && s.badges > 0 ? ` 🏷${s.badges}` : ''}`;
   document.addEventListener('click', e => { if (e.target.closest('[data-pq-open]')) accueil().catch(err => toast(err.message, 4500)); });
   let cache = null;
   const lire = () => {
@@ -5366,6 +5368,69 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
     return false;
   }
   addEventListener('popstate', () => { if (reculer()) marquer(); else history.back(); });
+})();
+</script>
+<script>
+(function () {
+  const NOMS = { titre: 'Titre', matiere: 'Matière', categorie: 'Catégorie', niveau: 'Niveau', recompense: 'Récompense', cree: 'Publié le', created_at: 'Publié le', cree_le: 'Publié le', fin: 'Fin', points: 'Points', nb: 'Questions par joueur' };
+  const valeur = v => typeof v === 'boolean' ? (v ? 'Oui' : 'Non') : /^\d{4}-\d\d-\d\dT/.test(v) ? new Date(v).toLocaleString('fr-FR') : v;
+  function fenetre(html) {
+    const f = document.createElement('div'); f.className = 'sheet'; f.style.zIndex = 9500;
+    f.innerHTML = `<div><div class="card">${html}<button class="ghost" data-x>Fermer</button></div></div>`;
+    f.addEventListener('click', e => { if (e.target === f || e.target.closest('[data-x]')) f.remove(); });
+    document.body.appendChild(f); return f;
+  }
+  document.addEventListener('click', async e => {
+    const c = e.target.closest('[data-gq]'); if (!c) return;
+    const menu = e.target.closest('[data-gm]');
+    if (!menu && e.target.closest('button')) return;
+    const fn = c.dataset.gq, id = c.dataset.id;
+    const appel = (a, p = null) => sbRpc(fn, { p_id: id, p_action: a, p });
+    try {
+      const d = await appel('info');
+      const infos = () => fenetre('<h3>ℹ️ Informations</h3>' + Object.entries(d).filter(([k, v]) => k !== 'id' && v !== null && v !== '' && typeof v !== 'object')
+        .map(([k, v]) => `<p><b>${esc(NOMS[k] || k.replace(/_/g, ' '))} :</b> ${esc(String(valeur(v)))}</p>`).join(''));
+      if (!menu) return infos();
+      const f = fenetre(`<h3>${esc(d.titre)}</h3><button class="ghost" data-mod>✏️ Modifier</button><button class="ghost" data-sup>🗑️ Supprimer</button>`);
+      f.querySelector('[data-sup]').onclick = async () => {
+        if (!confirm('Supprimer définitivement ce quiz ?')) return;
+        try { await appel('supprimer'); c.remove(); f.remove(); toast('Quiz supprimé'); } catch (x) { toast(x.message); }
+      };
+      f.querySelector('[data-mod]').onclick = () => {
+        f.remove();
+        const champs = fn === 'pq_gerer' ? ['titre', 'matiere', 'categorie', 'niveau'] : ['titre', 'recompense', 'fin'];
+        const local = v => v ? new Date(new Date(v) - new Date(v).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+        const g = fenetre('<h3>✏️ Modifier</h3>' + champs.map(k => `<label>${NOMS[k]}</label><input type="${k === 'fin' ? 'datetime-local' : 'text'}" name="${k}" value="${esc(String((k === 'fin' ? local(d[k]) : d[k]) ?? ''))}">`).join('') + '<button class="primary" data-ok>Enregistrer</button>');
+        g.querySelector('[data-ok]').onclick = async () => {
+          const p = Object.fromEntries([...g.querySelectorAll('input')].map(i => [i.name, i.name === 'fin' ? new Date(i.value).toISOString() : i.value.trim()]));
+          try { if (!p.titre) throw new Error('Titre obligatoire.'); await appel('modifier', p); c.querySelector('h3').textContent = p.titre; g.remove(); toast('Enregistré ✅'); } catch (x) { toast(x.message); }
+        };
+      };
+    } catch (x) { toast(x.message); }
+  });
+  // Paramètres : un seul bloc « apparence », un seul bloc « texte et dimensions »
+  function ranger() {
+    const titres = [...document.querySelectorAll('#main > .card > h3')];
+    const t = x => titres.find(h => h.textContent.trim() === x);
+    const couleurs = t('🎨 Couleurs'), texte = t('🎨 Apparence'), avance = t('✨ Personnalisation avancée');
+    if (couleurs) couleurs.textContent = '🎨 Apparence (couleurs et arrière-plan)';
+    if (texte && avance) {
+      texte.textContent = '🔠 Texte et dimensions';
+      const bloc = avance.parentElement;
+      avance.remove(); bloc.className = '';
+      texte.parentElement.appendChild(bloc);
+    }
+  }
+  new MutationObserver(ranger).observe(document.getElementById('main'), { childList: true, subtree: true });
+})();
+</script>
+<script>
+(function () {
+  const main = document.getElementById('main');
+  new MutationObserver(() => {
+    const s = document.getElementById('amiFind');
+    if (s && !document.getElementById('defiSocial')) s.insertAdjacentHTML('beforebegin', '<button type="button" class="ghost" id="defiSocial" data-defi="ouvrir">🌐 Quiz en ligne</button>');
+  }).observe(main, { childList: true, subtree: true });
 })();
 </script>
 </body>
