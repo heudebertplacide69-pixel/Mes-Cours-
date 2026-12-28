@@ -13,6 +13,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0b141a">
 <title>LeçonsQuiz</title>
 <style>
@@ -562,7 +563,7 @@ const TABS = [
 const DEFAULT_SETTINGS = {
   fontSize: 17,
   accent: '#25D366',
-  theme: 'dark',
+  theme: 'auto',
   provider: 'gemini',
   keys: { gemini: '', deepseek: '', openrouter: '' },
   openrouterUrl: 'https://openrouter.ai/api/v1/chat/completions',
@@ -736,7 +737,13 @@ function showLoading(text = 'Chargement…') {
 function hideLoading() { $('#loading').classList.add('hidden'); }
 
 function applySettings() {
-  document.body.dataset.theme = state.settings.theme;
+  const reglage = state.settings;
+  if (!reglage.themeAuto) { if (reglage.theme !== 'sepia') reglage.theme = 'auto'; reglage.themeAuto = true; save(); }
+  const theme = reglage.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : reglage.theme;
+  document.body.dataset.theme = theme;
+  /* Indique au navigateur que le thème est déjà géré, pour qu'il n'en superpose pas un second */
+  document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'only light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', { dark: '#0b141a', light: '#eef1f6', sepia: '#f4ecd8' }[theme]);
   document.documentElement.style.setProperty('--accent', state.settings.accent);
   document.documentElement.style.setProperty('--fs', state.settings.fontSize + 'px');
 }
@@ -1637,7 +1644,7 @@ function renderSettings() {
       </div>
 
       <label>Thème</label>
-      ${seg('theme', [{ v: 'dark', l: '🌙 Sombre' }, { v: 'light', l: '☀️ Clair' }, { v: 'sepia', l: '📜 Sépia' }], s.theme)}
+      ${seg('theme', [{ v: 'auto', l: '📱 Téléphone' }, { v: 'dark', l: '🌙 Sombre' }, { v: 'light', l: '☀️ Clair' }, { v: 'sepia', l: '📜 Sépia' }], s.theme)}
     </div>
 
     <div class="card">
@@ -3585,10 +3592,10 @@ document.addEventListener('keydown', (e) => {
       if (EFFETS[c.c]) {
         const fondu = c.c !== 'cristal' ? `color-mix(in srgb, var(--bg) ${100 - o}%, transparent)` : `color-mix(in srgb, var(--bg) ${Math.round(o * 0.25)}%, transparent)`;
         const image = `linear-gradient(${fondu},${fondu}),${EFFETS[c.c][1]}`;
-        const texte = c.c === 'dore' && o >= (document.documentElement.dataset.theme === 'light' || state.settings.theme !== 'dark' ? 45 : 70) ? 'color:#1f1600!important;--text:#1f1600;--muted:#3d2e00;--card2:rgba(0,0,0,.1);--border:rgba(0,0,0,.25);' : '';
+        const texte = c.c === 'dore' && o >= (document.body.dataset.theme === 'dark' ? 70 : 45) ? 'color:#1f1600!important;--text:#1f1600;--muted:#3d2e00;--card2:rgba(0,0,0,.1);--border:rgba(0,0,0,.25);' : '';
         const verre = c.c === 'cristal' ? '-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);' : '';
         let css = `${sel}{background:${image}!important;${texte}${verre}}`;
-        if (k === 'fondchat' && state.settings.theme === 'dark') css += '.chat-empty{--muted:#fff;--text:#fff;text-shadow:0 1px 4px #000}';
+        if (k === 'fondchat' && document.body.dataset.theme === 'dark') css += '.chat-empty{--muted:#fff;--text:#fff;text-shadow:0 1px 4px #000}';
         if (k === 'bas' && c.c === 'dore') css += '#bottomnav .active,#bottomnav .active *{color:#1f1600!important;font-weight:800}';
         if (k === 'fondchat') css += `body.fondChat .chat-messages{background-image:${EFFETS[c.c][1]},var(--fondChat)!important}`;
         return css;
@@ -3908,25 +3915,44 @@ document.addEventListener('keydown', (e) => {
       ${btn('💾 Enregistrer', 'qsave')}${btn('♻️ Remettre les compteurs à zéro', 'qreset')}`);
   }
 
+  const lignes = (c) => `<label style="display:block"><input type="checkbox" name="actif" ${c.actif ?? true ? 'checked' : ''}> Accès à l’API des admins</label>`
+    + LIMITES.map(([k, t]) => `<label>${t} (0 = illimité)</label><input type="number" min="0" name="${k}" value="${Number(c[k]) || 0}">`).join('');
+  async function apiAdmin() { page('🔌 Gestion des API admin', btn('📊 Quota API admin', 'qa')); }
+  async function quotaAdmin() {
+    const q = await sbRpc('quota_admin_lire');
+    const carte = (id, titre, c, usage, propre) => `<div class="card" style="flex-shrink:0" data-qa="${esc(id)}"><h3>${titre}</h3>${usage}${
+      (id ? q.gerant : me.principal) && id !== sbUser().id ? lignes(c) + btn('💾 Enregistrer', 'qasave', id)
+        + (propre ? btn('↩️ Revenir au quota par défaut', 'qadef', id) : '') + (id ? btn('♻️ Remettre son compteur à zéro', 'qazero', id) : '')
+      : `<p class="small">${c.actif === false ? 'Accès coupé' : LIMITES.filter(([k]) => c[k]).map(([k, t]) => `${t} : ${c[k]}`).join('<br>') || 'Illimité'}</p>`}</div>`;
+    page('📊 Quota API admin', `<p class="muted small">L’admin principal n’est jamais limité.</p>
+      ${carte('', 'Quota par défaut des admins', q.defaut, '', false)}
+      ${q.admins.map(a => carte(a.id, esc(users.find(u => u.id === a.id)?.nom || 'Admin'), a.config || q.defaut,
+        `<p class="small">24 h : ${a.jour} requête(s) · 30 jours : ${a.mois}${a.config ? '' : ' · quota par défaut'}</p>`, !!a.config)).join('')}
+      ${q.gerant ? btn('♻️ Remettre tous les compteurs à zéro', 'qazero') : ''}`);
+  }
+
   const NIVEAUX = [['Observateur', 'voir les utilisateurs, les fiches et le classement'], ['Modérateur', 'niveau 1 + contacter les utilisateurs'],
     ['Gestionnaire', 'niveau 2 + bloquer, bannir et publier des annonces'], ['Superviseur', 'niveau 3 + modifier les quotas et lire le journal'], ['Principal', 'tous les droits, dont les niveaux des admins']];
   async function admins() {
     const niveaux = await sbRpc('admin_niveaux_liste');
     const actives = await sbRpc('speciales_liste').catch(() => null);
+    const qa = await sbRpc('quota_admin_lire').catch(() => null);
     const de = (u) => u.num === 0 ? 5 : niveaux[u.id] || 3;
-    page('🛡️ Gestion des admins', `${btn('🕘 Actions des administrateurs', 'journal')}
+    page('🛡️ Gestion des admins', `${btn('🔌 Gestion des API admin', 'apiadm')}${btn('🕘 Actions des administrateurs', 'journal')}
       <div class="card" style="flex-shrink:0"><h3>Niveaux d’autorisation</h3>${NIVEAUX.map(([t, d], i) => `<p><b>${i + 1}. ${t}</b> : ${d}</p>`).join('')}</div>
       ${users.filter(u => u.admin).map(u => `<div class="card" style="flex-shrink:0"><b>${esc(u.nom)}</b>${me.principal && u.num !== 0
         ? `<select data-niv="${esc(u.id)}">${NIVEAUX.slice(0, 4).map(([t], i) => `<option value="${i + 1}" ${de(u) === i + 1 ? 'selected' : ''}>${i + 1}. ${t}</option>`).join('')}</select>${btn('Enregistrer le niveau', 'niveau', u.id)}`
-        : `<p>Niveau ${de(u)} : ${NIVEAUX[de(u) - 1][0]}</p>`}${actives ? special(u, actives) : ''}</div>`).join('')}
+        : `<p>Niveau ${de(u)} : ${NIVEAUX[de(u) - 1][0]}</p>`}${actives ? special(u, actives, qa) : ''}</div>`).join('')}
       <p class="muted small">Pour ajouter un admin : Utilisateurs → sa fiche → Nommer administrateur.</p>`);
   }
   const DROITS = { nommer: 'Nommer des admins', moderer: 'Bloquer et bannir', annonces: 'Publier des annonces', quotas: 'Modifier les quotas', journal: 'Lire le journal' };
-  function special(u, actives) {
+  function special(u, actives, qa) {
     const l = actives.filter(x => x.user_id === u.id).map(x => `<p class="small">⏳ ${DROITS[x.droit]} jusqu’au ${new Date(x.fin).toLocaleString('fr-FR')}${me.principal ? ' ' + btn('Retirer', 'spoff', u.id + '|' + x.droit) : ''}</p>`).join('');
-    if (!me.principal || u.num === 0) return l;
-    return l + `<p class="muted small">Autorisation spéciale</p><select data-spd="${esc(u.id)}">${Object.entries(DROITS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
-      <select data-sph="${esc(u.id)}"><option value="1">1 heure</option><option value="24">24 heures</option><option value="168">7 jours</option></select>${btn('⏳ Accorder', 'spon', u.id)}`;
+    const fin = qa?.delegs?.[u.id];
+    const la = fin ? `<p class="small">⏳ Gérer les quotas API admin jusqu’au ${new Date(fin).toLocaleString('fr-FR')}${me.principal ? ' ' + btn('Retirer', 'spoff', u.id + '|apiadmin') : ''}</p>` : '';
+    if (!me.principal || u.num === 0) return l + la;
+    return l + la + `<p class="muted small">Autorisation spéciale</p><select data-spd="${esc(u.id)}">${Object.entries(DROITS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}<option value="apiadmin">Gérer les quotas API admin</option></select>
+      <label>Durée</label><input type="number" min="1" step="1" value="1" data-spn="${esc(u.id)}"><select data-sph="${esc(u.id)}"><option value="m">minutes</option><option value="1" selected>heures</option><option value="24">jours</option></select>${btn('⏳ Accorder', 'spon', u.id)}`;
   }
   async function journal() {
     const l = await sbRpc('journal_lire');
@@ -3992,10 +4018,29 @@ document.addEventListener('keydown', (e) => {
     if (a === 'codelocal' || a === 'codeligne') { await creerCode(a === 'codeligne'); return; }
     if (a === 'journal') return journal();
     if (a === 'spon') {
-      await sbRpc('speciale_accorder', { p_user: id, p_droit: el.querySelector(`[data-spd="${id}"]`).value, p_heures: Number(el.querySelector(`[data-sph="${id}"]`).value) });
+      const droit = el.querySelector(`[data-spd="${id}"]`).value, unite = el.querySelector(`[data-sph="${id}"]`).value;
+      const n = Number(el.querySelector(`[data-spn="${id}"]`).value);
+      if (!Number.isInteger(n) || n < 1) return toast('Entre une durée entière, au moins 1.');
+      if (droit === 'apiadmin') await sbRpc('quota_admin_deleguer', { p_user: id, p_minutes: n * (unite === 'm' ? 1 : unite * 60) });
+      else if (unite === 'm') return toast('Les minutes sont réservées aux quotas API admin.');
+      else await sbRpc('speciale_accorder', { p_user: id, p_droit: droit, p_heures: n * unite });
       toast('Autorisation accordée ✅'); return admins();
     }
-    if (a === 'spoff') { const [u, d] = id.split('|'); await sbRpc('speciale_accorder', { p_user: u, p_droit: d, p_heures: 0 }); return admins(); }
+    if (a === 'spoff') {
+      const [u, d] = id.split('|');
+      if (d === 'apiadmin') await sbRpc('quota_admin_deleguer', { p_user: u, p_minutes: 0 });
+      else await sbRpc('speciale_accorder', { p_user: u, p_droit: d, p_heures: 0 });
+      return admins();
+    }
+    if (a === 'apiadm') return apiAdmin();
+    if (a === 'qa') return quotaAdmin();
+    if (a === 'qasave') {
+      const c = Object.fromEntries([...el.querySelector(`[data-qa="${id}"]`).querySelectorAll('input')].map(x =>
+        [x.name, x.type === 'checkbox' ? x.checked : Math.max(0, Math.floor(Number(x.value) || 0))]));
+      await sbRpc('quota_admin_enregistrer', { p_user: id || null, p_config: c }); toast('Quota enregistré ✅'); return quotaAdmin();
+    }
+    if (a === 'qadef') { await sbRpc('quota_admin_enregistrer', { p_user: id, p_config: null }); return quotaAdmin(); }
+    if (a === 'qazero') { if (confirm('Remettre à zéro ?')) { await sbRpc('quota_admin_reinitialiser', { p_user: id || null }); await quotaAdmin(); } return; }
     if (a === 'nomsp') { await sbRpc('nommer_delegue', { p_user: id }); await load(); toast('Admin nommé ✅'); return user(id); }
     if (a === 'niveau') {
       const n = Number(el.querySelector(`[data-niv="${id}"]`).value);
@@ -4524,7 +4569,8 @@ async function creerCode(enLigne) {
   const appel = window.sbRpc;
   let verifie = 0;
   window.sbRpc = async (name, args) => {
-    if (['admin_sanction', 'annonce_envoyer', 'annonce_supprimer', 'quota_reinitialiser', 'admin_nommer', 'admin_niveau_definir', 'nommer_delegue'].includes(name)
+    if (['admin_sanction', 'annonce_envoyer', 'annonce_supprimer', 'quota_reinitialiser', 'admin_nommer', 'admin_niveau_definir', 'nommer_delegue', 'quota_admin_enregistrer', 'quota_admin_reinitialiser'].includes(name)
+        || (name === 'quota_admin_deleguer' && args?.p_minutes > 0)
         || (name === 'speciale_accorder' && args?.p_heures > 0)) {
       let etat = null;
       try { etat = await appel('code_etat'); } catch (e) { if (!sansSql(e)) throw e; }
@@ -5185,6 +5231,10 @@ document.addEventListener('click', (e) => {
   };
   i.click();
 });
+</script>
+<script>
+/* ===== SUIVRE LE MODE SOMBRE DU TÉLÉPHONE ===== */
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (state.settings.theme === 'auto') applySettings(); });
 </script>
 </body>
 </html>
