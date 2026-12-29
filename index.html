@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<script>['sessionStorage','localStorage'].forEach(n=>{try{window[n].length}catch(e){const m={};Object.defineProperty(window,n,{value:{getItem:k=>k in m?m[k]:null,setItem:(k,v)=>{m[k]=String(v)},removeItem:k=>{delete m[k]}}})}});</script>
 <meta charset="utf-8">
 <script>
 // Certaines ouvertures de fichier (content://) bloquent le stockage : mémoire temporaire à la place
@@ -796,6 +797,7 @@ function fmtChat(t) {
    COUCHE IA MULTI-FOURNISSEUR
    ========================================================================= */
 async function aiText({ system, messages, image, expectJson }) {
+  if (!window.sbUser?.()) throw new Error(window.sansCleIA());
   const s = state.settings;
   let provider = s.provider;
 
@@ -833,7 +835,7 @@ async function geminiText(system, messages, image, expectJson, key) {
   if (expectJson) body.generationConfig.responseMimeType = 'application/json';
 
   let lastErr = null;
-  for (const model of GEMINI_MODELS) {
+  for (const model of [...GEMINI_MODELS, ...GEMINI_MODELS]) {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
@@ -843,6 +845,7 @@ async function geminiText(system, messages, image, expectJson, key) {
         const txt = await res.text();
         lastErr = new Error(`Gemini (${model}) : ${res.status} — ${txt.slice(0, 220)}`);
         if (res.status === 404 || res.status === 400) continue;
+      if ([429, 500, 503].includes(res.status)) { lastErr = new Error('L’IA est très sollicitée. Réessayez dans une minute.'); await new Promise(ok => setTimeout(ok, 1500)); continue; }
         throw lastErr;
       }
       const data = await res.json();
@@ -974,16 +977,17 @@ function normalizeQuestions(qs) {
 /* =========================================================================
    PROMPTS IA
    ========================================================================= */
-const LEVELS = ['Maternelle', 'Primaire', 'Secondaire', 'Universitaire'];
+const LEVELS = ['Fondamental 1er cycle', 'Fondamental 2ème cycle', 'Fondamental 3ème cycle', 'Secondaire', 'Universitaire'];
 const DIFFS = ['Facile', 'Normal', 'Difficile'];
 const diffOf = (v) => DIFFS.includes(v) ? v : 'Normal';
-const levelOf = (v) => LEVELS.includes(v) ? v : 'Primaire';
+const levelOf = (v) => LEVELS.includes(v) ? v : 'Fondamental 1er cycle';
 
 function buildExtractionSystem() {
   const s = state.settings;
   const diff = {
-    'Maternelle': 'Niveau MATERNELLE (3 à 6 ans) : mots très simples, phrases très courtes, images du quotidien, comptage et reconnaissance. Uniquement des questions "single".',
-    'Primaire': 'Niveau PRIMAIRE : vocabulaire simple, définitions, faits et applications directes en une étape.',
+    'Fondamental 1er cycle': 'Niveau FONDAMENTAL 1er cycle : mots simples, phrases courtes, exemples du quotidien, faits et applications directes.',
+    'Fondamental 2ème cycle': 'Niveau FONDAMENTAL 2ème cycle : vocabulaire accessible, définitions, compréhension et applications simples.',
+    'Fondamental 3ème cycle': 'Niveau FONDAMENTAL 3ème cycle : vocabulaire précis, raisonnement en quelques étapes, préparation au secondaire.',
     'Secondaire': 'Niveau SECONDAIRE : compréhension, raisonnement en plusieurs étapes, calculs, comparaisons et pièges modérés.',
     'Universitaire': 'Niveau UNIVERSITAIRE : analyse, synthèse, cas pratiques, démonstrations, terminologie précise et distracteurs très proches.'
   }[levelOf(s.difficulty)];
@@ -1023,8 +1027,9 @@ Règles :
 
 function chatSystem() {
   const base = {
-    'Maternelle': "Tu parles à un enfant de maternelle : 2 ou 3 phrases très courtes, mots très simples, exemples avec des jouets, des animaux ou des fruits, beaucoup d'encouragements.",
-    'Primaire': "Tu es un maître d'école du primaire, chaleureux et encourageant : mots accessibles, petites étapes, exemples du quotidien.",
+    'Fondamental 1er cycle': "Tu es un maître d'école : phrases courtes, mots très simples, exemples concrets, encouragements.",
+    'Fondamental 2ème cycle': "Tu es un instituteur patient : explications claires par petites étapes, avec des exemples du quotidien.",
+    'Fondamental 3ème cycle': "Tu es un professeur encourageant : explications structurées, vocabulaire précis et exemples.",
     'Secondaire': "Tu es un professeur du secondaire : explications structurées, vocabulaire de la matière, méthode et exercices types d'examen.",
     'Universitaire': "Tu es un enseignant universitaire, rigoureux et détaillé : définitions précises, démonstrations, nuances et limites."
   }[levelOf(state.settings.tone)];
@@ -1054,7 +1059,7 @@ function activeTab() {
 
 function renderNav() {
   const at = activeTab();
-  $('#bottomnav').innerHTML = TABS.map(t => `
+  $('#bottomnav').innerHTML = TABS.filter(t => !['scan', 'chat'].includes(t.id)).map(t => `
     <button class="nav-item ${t.id === at ? 'active' : ''}" data-act="tab" data-tab="${t.id}">
       <span class="nav-ico">${t.icon}</span>
       <span class="nav-lbl">${t.label}</span>
@@ -1696,11 +1701,8 @@ function renderSettings() {
     <div class="card">
       <h3>🎓 Paramètres pédagogiques IA</h3>
 
-      <label>Niveau de difficulté</label>
+      <label>Niveau d’étude</label>
       <div class="level-grid-wrap">${seg('difficulty', LEVELS.map(v => ({ v, l: v })), levelOf(s.difficulty))}</div>
-
-      <label>Difficulté des exercices</label>
-      ${seg('diff', DIFFS.map(v => ({ v, l: v })), diffOf(s.diff))}
 
       <label>Nombre de questions</label>
       ${seg('qCount', [3, 5, 10, 25, 30, 50].map(v => ({ v, l: String(v) })), s.qCount)}
@@ -2629,6 +2631,7 @@ document.addEventListener('keydown', (e) => {
     if (!r.ok) throw new Error(d.error || 'Service indisponible (' + r.status + ')');
     return d;
   };
+  window.sbAnonyme = (name, args) => api('/rest/v1/rpc/' + name, args);
   window.sbRpc = async (name, args) => {
     if (!session) throw new Error('Connecte-toi');
     if (Date.now() / 1000 > session.expires_at - 60) {
@@ -5183,8 +5186,8 @@ document.addEventListener('click', (e) => {
   });
   function etapeNiveau() {
     if (window.pedaBloquee?.()) return bienvenue();
-    const noms = { Maternelle: T('Maternelle', 'Kindergarten', 'Preescolar'), Primaire: T('Primaire', 'Primary', 'Primaria'), Secondaire: T('Secondaire', 'Secondary', 'Secundaria'), Universitaire: T('Universitaire', 'University', 'Universidad') };
-    choisir('🎓 ' + T('Quelle est ta catégorie ?', 'What is your category?', '¿Cuál es tu categoría?'), LEVELS.map(v => [v, noms[v]]), (v) => {
+    const noms = { 'Fondamental 1er cycle': 'Fondamental 1er cycle', 'Fondamental 2ème cycle': 'Fondamental 2ème cycle', 'Fondamental 3ème cycle': 'Fondamental 3ème cycle', Secondaire: T('Secondaire', 'Secondary', 'Secundaria'), Universitaire: T('Universitaire', 'University', 'Universidad') };
+    choisir('🎓 ' + T('Quel est ton niveau d’étude ?', 'What is your study level?', '¿Cuál es tu nivel de estudios?'), LEVELS.map(v => [v, noms[v]]), (v) => {
       state.settings.difficulty = v; state.settings.tone = v; save();
       state.settings.diff = state.settings.diff || 'Normal'; save(); bienvenue();
     });
@@ -5323,7 +5326,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
     enProjet = id === 'nouveau';
     projet = enProjet ? null : id || null;
     voir(`<h3>${enProjet ? 'Nouveau projet' : 'Nouveau quiz'}</h3>${projet || enProjet ? '' : '<label>Type</label><select id="pqType"><option value="1">Sans récompense (10 pts)</option><option value="2">Avec récompense</option></select>'}
-      ${champ('pqT', 'Titre')}${champ('pqM', 'Matière (ou « Divers »)')}<p class="small">La catégorie et le niveau sont choisis par l’assistant IA.</p>
+      ${champ('pqT', 'Titre')}${champ('pqM', 'Matière (ou « Divers »)')}<p class="small">Le niveau d’étude et la difficulté sont choisis par l’assistant IA.</p>
       <div id="pqB"><label>Bonus à la 1re réussite, à tes frais (facultatif)</label><input type="number" id="pqBonus" min="0" value="0"></div>
       <div id="pqA"><label>Questions posées à chaque joueur</label><select id="pqNb">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map(n => `<option value="${n}">${n} questions : récompense ${2 * n - 10} pts, coût ${20 * n - 100}</option>`).join('')}</select>
       <p class="small">Réservé aux propriétaires ou admins d’un groupe. Prépare 2,5 fois plus de questions que posées.</p></div>
@@ -5376,10 +5379,10 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
         voir(`<h3>🏆 ${a === 'classQuiz' ? 'Classement des quiz' : 'Classement des joueurs'}</h3>${l.map((r, i) => `<p><b>${i + 1}. ${esc(r.nom)}</b><br><span class="small">${esc(r.detail)}</span></p>`).join('') || '<p>Rien à classer pour l’instant.</p>'}`);
       }
       else if (a === 'tri') {
-        const k = await choisir('Trier par', [['tout', 'Tout'], ['cat', 'Catégorie et niveau'], ['joues', 'Plus joués'], ['notes', 'Mieux notés'], ['favoris', 'Favoris'], ['miens', 'Mes créations']], tri.k);
+        const k = await choisir('Trier par', [['tout', 'Tout'], ['cat', 'Niveau d’étude et difficulté'], ['joues', 'Plus joués'], ['notes', 'Mieux notés'], ['favoris', 'Favoris'], ['miens', 'Mes créations']], tri.k);
         if (k === 'cat') {
-          const v = await choisir('Catégorie', ['Maternelle', 'Fondamental', 'Secondaire', 'Universitaire'].map(c => [c, c]));
-          const n = v && await choisir('Niveau', [['tout', 'Tout'], ['Facile', 'Facile'], ['Moyen', 'Moyen'], ['Difficile', 'Difficile']]);
+          const v = await choisir('Niveau d’étude', ['Fondamental 1er cycle', 'Fondamental 2ème cycle', 'Fondamental 3ème cycle', 'Secondaire', 'Universitaire'].map(c => [c, c]));
+          const n = v && await choisir('Difficulté', [['tout', 'Tout'], ['Facile', 'Facile'], ['Moyen', 'Moyen'], ['Difficile', 'Difficile']]);
           if (n) tri = { k, v, n };
         } else if (k) tri = { k };
         await liste(document.getElementById('quizListe'));
@@ -5473,7 +5476,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 </script>
 <script>
 (function () {
-  const NOMS = { titre: 'Titre', matiere: 'Matière', categorie: 'Catégorie', niveau: 'Niveau', recompense: 'Récompense', cree: 'Publié le', created_at: 'Publié le', cree_le: 'Publié le', fin: 'Fin', points: 'Points', nb: 'Questions par joueur' };
+  const NOMS = { titre: 'Titre', matiere: 'Matière', categorie: 'Niveau d’étude', niveau: 'Difficulté', recompense: 'Récompense', cree: 'Publié le', created_at: 'Publié le', cree_le: 'Publié le', fin: 'Fin', points: 'Points', nb: 'Questions par joueur' };
   const valeur = v => typeof v === 'boolean' ? (v ? 'Oui' : 'Non') : /^\d{4}-\d\d-\d\dT/.test(v) ? new Date(v).toLocaleString('fr-FR') : v;
   function fenetre(html) {
     const f = document.createElement('div'); f.className = 'sheet'; f.style.zIndex = 9500;
@@ -5673,7 +5676,7 @@ function editeurQuestions(zone, depart) {
 })();
 </script>
 <script>
-const CATS = ['Maternelle', 'Fondamental', 'Secondaire', 'Universitaire'], NIVS = ['Facile', 'Moyen', 'Difficile'];
+const CATS = ['Fondamental 1er cycle', 'Fondamental 2ème cycle', 'Fondamental 3ème cycle', 'Secondaire', 'Universitaire'], NIVS = ['Facile', 'Moyen', 'Difficile'];
 const NIVEAUX = `categorie = une valeur parmi ${CATS.join(', ')} ; niveau = une valeur parmi ${NIVS.join(', ')}.`;
 async function iaJSON(system, content) {
   const t = await aiText({ system, messages: [{ role: 'user', content }], expectJson: true });
@@ -5785,7 +5788,7 @@ function saisir(message) {
   document.addEventListener('click', e => {
     const auth = e.target.closest('[data-auth="login"],[data-auth="signup"],[data-auth="google"]');
     if (auth) {
-      if (auth.dataset.auth === 'signup' && !document.getElementById('auName')?.value.trim()) { e.stopPropagation(); return toast('Le nom est obligatoire.'); }
+      if (auth.dataset.auth === 'signup' && !/\S\s+\S/.test(document.getElementById('auName')?.value || '')) { e.stopPropagation(); return toast('Le nom et le prénom sont obligatoires.'); }
       sessionStorage.setItem('versProfil', '1');
     }
     if (e.target.closest('[data-me="save"]') && !document.getElementById('me_nom')?.value.trim()) { e.stopPropagation(); toast('Le nom affiché est obligatoire.'); }
@@ -5793,14 +5796,18 @@ function saisir(message) {
   let occupe = false;
   setInterval(async () => {
     if (occupe || !window.sbUser || !sbUser()) return;
+    const u = sbUser(), cle = 'infosVues_' + u.id;
+    if (localStorage.getItem(cle) || document.querySelector('#pqScreen,#defiScreen')) return;
     occupe = true;
     try {
-      const vient = sessionStorage.getItem('versProfil');
-      // on ne coupe pas une saisie, une fenêtre ou une partie en cours
-      const libre = !document.getElementById('me_nom') && !document.querySelector('#pqScreen,#defiScreen');
-      if (vient) { sessionStorage.removeItem('versProfil'); document.querySelectorAll('.sheet').forEach(s => s.remove()); await mesInfos(); }
-      else if (libre && window.nomProfil && !window.nomProfil()) { toast('Renseigne ton nom affiché pour continuer.'); await mesInfos(); }
-      else if (!window.nomProfil && libre && !sessionStorage.getItem('profilLu')) { sessionStorage.setItem('profilLu', '1'); await mesInfos(); }
+      sessionStorage.removeItem('versProfil');
+      document.querySelectorAll('.sheet').forEach(s => s.remove());
+      await mesInfos();
+      const champ = document.getElementById('me_nom');
+      if (!champ) return;
+      localStorage.setItem(cle, '1');
+      const nom = u.user_metadata?.full_name || u.user_metadata?.name || '';
+      if (!champ.value.trim() && nom) { champ.value = nom; document.querySelector('#mePanel [data-me="save"]')?.click(); await attendre(200); document.querySelector('#mePanel [data-me="edit"]')?.click(); }
     } finally { occupe = false; }
   }, 2500);
   // « Modifier mes infos » sous le + de la photo
@@ -5901,6 +5908,7 @@ button .tourne i,p .tourne i{width:12px;height:12px}
       const liste = carte ? d.cards : d.questions;
       const vide = liste.findIndex(x => !String((carte ? x.front : x.question) || '').trim());
       const neuf = carte ? { front: r.front || '', back: r.back || '' } : { ...blankQuestion(), question: r.question || '', options: r.options || [], answer: r.answer || [], explanation: r.explanation || '', kind, type: kind === 'truefalse' ? 'single' : kind, reponse: r.reponse || '' };
+      if (!carte) { if (kind === 'truefalse') neuf.options = ['Vrai', 'Faux']; neuf.answer = [].concat(neuf.answer).map(a => typeof a === 'number' ? a : neuf.options.indexOf(a)).filter(n => n >= 0); }
       if (vide >= 0) liste[vide] = neuf; else liste.push(neuf);
       renderEditForm();
     } catch (x) { toast(x.message); }
@@ -5944,7 +5952,8 @@ button .tourne i,p .tourne i{width:12px;height:12px}
     let ok = !dessin && simple(saisie) === simple(q.reponse || ''), avis = '';
     if (!ok) {
       try {
-        const r = await avecPoints(IA('Corrige la réponse d’un élève. {"correct":true,"remarque":""}', `Question : ${q.question}\nRéponse attendue : ${q.reponse}\n${dessin ? 'La réponse est sur la photo.' : 'Réponse de l’élève : ' + saisie}`, dessin ? qz.photo : undefined));
+        await quotaVerif();
+        const r = await avecPoints(IA('Corrige la réponse d’un élève. La réponse attendue est une référence et non un texte fixe : accepte toute réponse juste formulée autrement. {"correct":true,"remarque":""}', `Question : ${q.question}\nRéponse attendue : ${q.reponse}\n${dessin ? 'La réponse est sur la photo.' : 'Réponse de l’élève : ' + saisie}`, dessin ? qz.photo : undefined));
         ok = r.correct === true; avis = r.remarque || '';
       } catch (x) { return toast('Correction impossible : ' + x.message); }
     }
@@ -6065,9 +6074,9 @@ async function gestion(){
 document.addEventListener('click',async e=>{
   if(e.target.closest('[data-mis]'))return gestion().catch(x=>toast(x.message));
   const b=e.target.closest('[data-chk]');if(!b||!state.draft)return;
-  const d=state.draft,k=b.dataset.chk,v={s:{titre:d.title,matiere:d.subject,contenu:d.content},q:d.questions,c:d.cards}[k];
+  const d=state.draft,[k,i]=b.dataset.chk.split(':'),v={s:{titre:d.title,matiere:d.subject,contenu:d.content},q:d.questions[i],c:d.cards[i]}[k];
   showLoading('');
-  try{const r=await iaJSON('Vérifie '+({s:'ce sujet de leçon',q:'ces questions et leurs réponses',c:'ces flashcards'})[k]+' : erreurs, ambiguïtés, niveau. Réponds en JSON : {"remarques":["..."]}',JSON.stringify(v));
+  try{await quotaVerif();const r=await iaJSON('Vérifie '+({s:'ce sujet de leçon',q:'cette question et ses réponses',c:'cette flashcard'})[k]+' : erreurs, ambiguïtés, niveau. Réponds en JSON : {"remarques":["..."]}',JSON.stringify(v));
     feuille(`<h3>🔍 Vérification</h3>${(r.remarques||[]).map(t=>`<p>• ${esc(String(t))}</p>`).join('')||'<p>✅ Aucune erreur détectée.</p>'}`)}
   catch(x){toast(x.message)}finally{hideLoading()}
 });
@@ -6075,14 +6084,129 @@ document.addEventListener('click',async e=>{
 const bouton=(k,t)=>`<button type="button" class="ghost" data-chk="${k}">🔍 Vérifier ${t}</button>`;
 let attente=false;
 new MutationObserver(()=>{
-  const c=$1('#main [data-auto="card"]'),q=$1('#main [data-auto="question"]'),t=$1('#main textarea');
-  if(q&&!$1('[data-chk="q"]'))q.insertAdjacentHTML('afterend',bouton('q','les questions'));
-  if(c&&!$1('[data-chk="c"]'))c.insertAdjacentHTML('afterend',bouton('c','les cartes'));
+  const q=$1('#main [data-auto="question"]'),t=$1('#main textarea');
   if(q&&t&&!$1('[data-chk="s"]'))t.insertAdjacentHTML('afterend',bouton('s','le sujet'));
   const p=$1('#mePanel [data-onglet="progres"].actif');
   if(p&&!$1('#misBox')){const x=document.createElement('div');x.className='card';x.id='misBox';x.innerHTML='<span class="tourne">🔄</span>';$1('#mePanel').firstElementChild.appendChild(x);progression(x)}
   const a=$1('[data-adm="forfaits"]');
   if(a&&!$1('[data-mis]')&&!attente){attente=true;(niveau===null?monNiveau():Promise.resolve(niveau)).then(n=>{niveau=n;if(n>=3&&a.isConnected&&!$1('[data-mis]'))a.insertAdjacentHTML('afterend','<button class="ghost" data-mis>🎯 Gestion des missions</button>')}).catch(()=>{}).finally(()=>attente=false)}
+}).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
+<style>
+.sheet>div label,#main .card label{display:block;font-weight:700;margin:12px 0 6px}
+.sheet>div :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea),.sheet>div button:is(.primary,.ghost):not(.onglets button){width:100%;box-sizing:border-box;margin-top:8px}
+</style>
+<script>
+(function(){
+const $1=(s,r=document)=>r.querySelector(s), URL_G='https://console.cloud.google.com/auth/audience?cloudshell=true&project=mes-518921';
+const feuille=h=>{const f=document.createElement('div');f.className='sheet';f.style.zIndex=950;f.innerHTML=`<div>${h}<button type="button" class="ghost" data-x-f>Fermer</button></div>`;f.addEventListener('click',e=>{if(e.target===f||e.target.closest('[data-x-f]'))f.remove()});document.body.appendChild(f);return f};
+function demande(){
+  const f=feuille(`<h3>🧪 Devenir testeur</h3>${[['nom','Nom et prénom','text'],['email','E-mail Google','email'],['tel','Numéro de téléphone','tel'],['niveau','Niveau d’étude','text'],['age','Âge','number']].map(([k,l,t])=>`<label>${l}</label><input data-k="${k}" type="${t}">`).join('')}<label>Pourquoi cette demande ?</label><textarea data-k="motif" rows="3"></textarea><p class="small">Ces informations servent uniquement aux admins pour traiter la demande.</p><button type="button" class="primary" data-ok>Envoyer</button>`);
+  $1('[data-ok]',f).onclick=async()=>{const p={};f.querySelectorAll('[data-k]').forEach(x=>p[x.dataset.k]=x.value.trim());
+    if(Object.values(p).some(v=>!v)||!p.email.includes('@'))return toast('Remplissez tous les champs.');
+    try{await sbAnonyme('testeur_demander',{p});f.remove();toast('Demande envoyée ✅')}catch(e){toast(e.message)}};
+}
+async function liste(){
+  const me=await sbRpc('admin_moi'), l=await sbRpc('testeur_liste');
+  const f=feuille(`<h3>🧪 Demandes de testeurs</h3>${l.map(d=>`<div class="card"><b>${esc(d.nom)}</b><p>${esc(d.email)}<br>${esc(d.tel)} · ${esc(d.niveau)} · ${d.age} ans<br>${esc(d.motif)}</p>${d.accepte?'✅ Acceptée':me.principal?`<button type="button" class="primary" data-acc="${d.id}" data-mail="${esc(d.email)}">Accepter</button>`:'⏳ En attente de l’admin principal'}</div>`).join('')||'<p>Aucune demande.</p>'}`);
+  f.addEventListener('click',async e=>{const b=e.target.closest('[data-acc]');if(!b)return;
+    const copie=navigator.clipboard?.writeText(b.dataset.mail);window.open(URL_G,'_blank');
+    try{await copie;toast('E-mail copié : collez-le dans « Test users ».',5000)}catch(x){toast('Copiez cet e-mail : '+b.dataset.mail,8000)}
+    try{await sbRpc('testeur_accepter',{p_id:+b.dataset.acc});b.replaceWith('✅ Acceptée')}catch(x){toast(x.message)}});
+}
+document.addEventListener('click',e=>{
+  if(e.target.closest('[data-testeur]'))return demande();
+  if(e.target.closest('[data-testeurs]'))return liste().catch(x=>toast(x.message));
+  const r=e.target.closest('[data-ret]');if(r)$1(r.dataset.ret)?.click();
+});
+new MutationObserver(()=>{
+  const g=$1('[data-auth="google"]');
+  if(g&&!g.parentElement.querySelector('[data-testeur]'))g.insertAdjacentHTML('afterend','<button type="button" class="ghost" data-testeur>🧪 Demander à être testeur</button>');
+  const a=$1('[data-adm="forfaits"]');
+  if(a&&!$1('[data-testeurs]'))a.insertAdjacentHTML('afterend','<button type="button" class="ghost" data-testeurs>🧪 Demandes de testeurs</button>');
+  [['card','la carte','c'],['question','la question','q']].forEach(([n,nom,k])=>document.querySelectorAll(`#main [data-act="del-${n}"]`).forEach(b=>{
+    const item=b.parentElement.parentElement;if(item.querySelector(':scope>[data-chk]'))return;
+    item.insertAdjacentHTML('beforeend',`<button type="button" class="ghost" data-chk="${k}:${b.dataset.i}">🔍 Vérifier</button><button type="button" class="ghost" data-ret='[data-act="del-${n}"][data-i="${b.dataset.i}"]'>🗑️ Retirer ${nom}</button>`)}));
+}).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
+<style>
+.plus-opt{position:fixed;width:56px;height:56px;border:0;background:none;font-size:2.6rem;z-index:40;padding:0;animation:sortir .2s ease-out}
+@keyframes sortir{from{transform:translate(30px,30px) scale(.3);opacity:0}}
+</style>
+<script>
+(function(){
+// Menu « + » : 1er appui = Scanner et Tuteur IA, 2e appui = nouvelle leçon
+const fermer=()=>document.querySelectorAll('.plus-opt').forEach(x=>x.remove());
+window.addEventListener('click',e=>{
+  const o=e.target.closest('.plus-opt'); if(o){e.stopPropagation();fermer();return go(o.dataset.vers)}
+  const p=e.target.closest('.fab-add'); if(!p){fermer();return}
+  if(document.querySelector('.plus-opt')){fermer();return}
+  e.stopImmediatePropagation();e.preventDefault();
+  [['chat','💬','Tuteur IA',142,78],['scan','📷','Scanner / IA',80,92]].forEach(([v,i,t,b,r])=>{const x=document.createElement('button');x.className='plus-opt';x.dataset.vers=v;x.textContent=i;x.setAttribute('aria-label',t);x.title=t;x.style.cssText=`bottom:calc(${b}px + env(safe-area-inset-bottom,0px));right:${r}px`;document.body.appendChild(x)});
+},true);
+
+// Quota de vérifications IA
+window.quotaVerif=async()=>{
+  try{await sbRpc('verif_consommer')}catch(e){
+    if(!/verif_consommer|schema cache|find the function/i.test(e.message))throw e;
+    const k='verif_'+new Date().toDateString()+sbUser()?.id,n=+localStorage.getItem(k)||0;
+    if(n>=20)throw new Error('Quota de vérifications atteint pour aujourd’hui (20).');
+    localStorage.setItem(k,n+1)}
+};
+
+// Une leçon par matière selon le niveau d’étude : [titre, matière, résumé, question, bonne, fausse1, fausse2]
+const D={
+'Fondamental 1er cycle':[['Le nom et le verbe','Français','Le nom désigne une personne, un animal ou une chose. Le verbe exprime une action ou un état.','Quel mot est un verbe ?','Courir','Table','Joli'],
+['La multiplication','Mathématiques','Multiplier, c’est additionner plusieurs fois le même nombre : 3 × 4 = 4 + 4 + 4.','Combien font 3 × 4 ?','12','7','14'],
+['Le cycle de l’eau','Sciences','L’eau s’évapore, forme des nuages, puis retombe en pluie.','Comment appelle-t-on le passage de l’eau liquide en vapeur ?','L’évaporation','La fusion','La condensation'],
+['Les points cardinaux','Sciences sociales','Les quatre points cardinaux sont le nord, le sud, l’est et l’ouest.','De quel côté le soleil se lève-t-il ?','À l’est','À l’ouest','Au nord']],
+'Fondamental 2ème cycle':[['Les temps du passé','Français','Le passé composé raconte une action terminée. L’imparfait décrit ou exprime l’habitude.','« Hier, j’ai mangé. » Le verbe est au :','Passé composé','Présent','Futur'],
+['Les fractions','Mathématiques','Une fraction représente des parts égales d’un tout. 2/4 est égal à 1/2.','Quelle fraction est égale à 1/2 ?','2/4','1/3','2/3'],
+['La digestion','Sciences','La digestion transforme les aliments en petits éléments que le corps absorbe.','Où commence la digestion ?','Dans la bouche','Dans l’estomac','Dans l’intestin'],
+['Les départements d’Haïti','Sciences sociales','Haïti compte 10 départements.','Combien de départements compte Haïti ?','10','9','12']],
+'Fondamental 3ème cycle':[['Le complément d’objet','Français','Le complément d’objet direct suit le verbe sans préposition.','Dans « Il lit un livre », « un livre » est :','Un complément d’objet direct','Un sujet','Un attribut'],
+['Les équations','Mathématiques','Pour résoudre x + 5 = 12, on retire 5 des deux côtés.','Si x + 5 = 12, alors x vaut :','7','17','5'],
+['La cellule','Sciences','La cellule est l’unité de base du vivant. Le noyau contient l’information génétique.','Où se trouve principalement l’ADN ?','Dans le noyau','Dans la membrane','Dans la paroi'],
+['La révolution haïtienne','Sciences sociales','Le soulèvement de 1791 conduit à l’indépendance en 1804.','En quelle année commence le grand soulèvement ?','1791','1804','1820']],
+Secondaire:[['Les figures de style','Français','La comparaison utilise un outil (comme). La métaphore rapproche deux idées sans outil.','« Cet homme est un lion » est une :','Métaphore','Comparaison','Personnification'],
+['Le théorème de Pythagore','Mathématiques','Dans un triangle rectangle, le carré de l’hypoténuse égale la somme des carrés des deux autres côtés.','Avec des côtés 3 et 4, l’hypoténuse mesure :','5','7','25'],
+['La photosynthèse','SVT','Les plantes utilisent la lumière, l’eau et le CO₂ pour produire du glucose et de l’oxygène.','Quel gaz la photosynthèse rejette-t-elle ?','Le dioxygène','Le dioxyde de carbone','L’azote'],
+['La loi d’Ohm','Physique','La tension U égale la résistance R multipliée par l’intensité I.','Si R = 10 Ω et I = 2 A, U vaut :','20 V','5 V','12 V'],
+['L’indépendance d’Haïti','Histoire-géographie','Haïti proclame son indépendance le 1er janvier 1804.','En quelle année Haïti est-elle devenue indépendante ?','1804','1791','1825'],
+['Le présent simple','Anglais','Au présent simple, on ajoute -s au verbe avec he, she, it.','Choisissez la bonne phrase.','She plays.','She play.','She playing.']],
+Universitaire:[['La dérivée','Mathématiques','La dérivée mesure le taux de variation instantané. La dérivée de x² est 2x.','La dérivée de x³ est :','3x²','x²','3x'],
+['Les algorithmes','Informatique','La recherche dichotomique, sur une liste triée, a une complexité en O(log n).','La recherche dichotomique exige :','Une liste triée','Une liste vide','Des doublons'],
+['L’offre et la demande','Économie','Toutes choses égales, la demande d’un bien baisse souvent quand son prix augmente.','Quand le prix monte, la quantité demandée tend à :','Diminuer','Augmenter','Rester fixe'],
+['La citation des sources','Méthodologie','Citer ses sources reconnaît les auteurs et évite le plagiat.','Reprendre un texte sans citer l’auteur est :','Un plagiat','Une synthèse','Une bibliographie']]};
+const lecons=n=>D[n].map(([t,m,c,q,a,b,z],i)=>{const o=[b,z];o.splice(i%3,0,a);return{id:'def-'+n+i,title:t,subject:m,content:'## '+t+'\n'+c,diff:'Facile',cards:[{front:q,back:a}],questions:[{id:'q'+n+i,type:'single',kind:'single',question:q,options:o,answer:[i%3],explanation:c}]}});
+const sig=l=>l.title+l.content+l.questions.length+l.cards.length;
+const VIEUX=['Les couleurs## Les couleurs\nLe ciel est bleu, l’herbe est verte, la banane mûre est jaune.','Compter jusqu’à 5## Compter jusqu’à 5\nOn compte : 1, 2, 3, 4, 5.','La lettre A## La lettre A\nA comme avion, A comme ananas.'];
+const migrer=()=>{let c=false;['difficulty','tone'].forEach(k=>{if(['Maternelle','Primaire','Fondamental'].includes(state.settings[k])){state.settings[k]='Fondamental 1er cycle';c=true}});
+  const n=state.lessons.length, neufs=lecons('Fondamental 1er cycle');
+  state.lessons=state.lessons.filter(l=>!(/^def-(Maternelle|Primaire)/.test(l.id)&&l.questions.length===1&&l.cards.length===1&&(VIEUX.includes(l.title+l.content)||neufs.some(x=>x.title+x.content===l.title+l.content))));
+  if(c||n!==state.lessons.length){save();render()}};
+setInterval(()=>{
+  if(!state.draft&&!state.quiz)migrer();
+  const n=state.settings.difficulty;
+  if(!D[n]||state.settings.seedNiveau===n||state.draft||state.quiz)return;
+  const origine=[...seedLessons(),...(D[state.settings.seedNiveau]?lecons(state.settings.seedNiveau):[])];
+  const gardees=state.lessons.filter(l=>!origine.some(o=>o.id===l.id&&sig(o)===sig(l)));
+  state.lessons=[...gardees,...lecons(n).filter(l=>!gardees.some(g=>g.id===l.id))];
+  state.settings.seedNiveau=n;state.settings.diff='Normal';save();render();
+},1500);
+
+// Cases nommées
+const nom=(el,t)=>{if(el&&!el.previousElementSibling?.classList.contains('nom-case'))el.insertAdjacentHTML('beforebegin',`<label class="nom-case">${t}</label>`)};
+new MutationObserver(()=>{
+  const tous=s=>document.querySelectorAll('#main '+s);
+  tous('[data-f="q-question"]').forEach(x=>nom(x,'Question'));
+  tous('[data-rep]').forEach(x=>nom(x,'Réponse (référence pour l’IA)'));
+  tous('[data-f="q-option"][data-o="0"]').forEach(x=>nom(x.parentElement,'Réponses (cochez la bonne)'));
+  tous('[data-f="q-expl"]').forEach(x=>nom(x,'Explication affichée après la réponse'));
+  tous('[data-f="card-front"]').forEach(x=>nom(x,'Question ou terme'));
+  tous('[data-f="card-back"]').forEach(x=>nom(x,'Réponse ou définition'));
 }).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
