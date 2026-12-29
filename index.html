@@ -514,7 +514,7 @@ input[type="range"].arc{background:linear-gradient(90deg,red,yellow,lime,cyan,bl
 <div id="toast"></div>
 <div id="loading" class="hidden">
   <div class="spinner"></div>
-  <div id="loadingText">Chargement…</div>
+  <div id="loadingText"><span class="tourne">🔄</span></div>
 </div>
 <input type="file" id="fileInput" hidden>
 <input type="file" id="importInput" hidden accept=".json,.txt,application/json,text/plain">
@@ -1091,9 +1091,9 @@ function renderTopbar() {
     ${back ? `<button class="icon-btn" data-act="back" data-to="${back.to}" data-id="${back.id || ''}">‹</button>` : ''}
     <div class="tb-title">${esc(title)}</div>
     <div class="net-badge" id="netBadge"></div>
-    <div style="position:relative;flex-shrink:0">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;flex-shrink:0">
       <button class="me-btn" data-act="tab" data-tab="me" aria-label="Moi">${myPhoto()}</button>
-      <button class="ghost" data-pq-open data-pq-haut hidden style="position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);width:auto;min-height:0;margin:0;padding:0 5px;font-size:.6em;line-height:1.5;white-space:nowrap;background:var(--card)" aria-label="Mon solde de points"></button>
+      <button class="ghost" data-pq-open data-pq-haut hidden style="width:auto;min-height:0;margin:0;padding:1px 6px;font-size:.6em;line-height:1.35;white-space:pre-line;border-radius:10px" aria-label="Mon solde de points"></button>
     </div>
   `;
   updateNetBadge();
@@ -2837,7 +2837,7 @@ document.addEventListener('keydown', (e) => {
     main().classList.toggle('chat-mode', !!friend);
     fab();
     if (!sbUser()) { main().innerHTML = '<div class="card"><p>Connecte-toi pour discuter avec tes amis.</p><button class="primary" data-login>Se connecter</button></div>'; return; }
-    if (!friends) { main().innerHTML = '<div class="empty">Chargement…</div>'; return; }
+    if (!friends) { main().innerHTML = '<div class="empty"><span class="tourne">🔄</span></div>'; return; }
     if (friend) return drawChat();
     main().innerHTML = '<input type="text" id="amiFind" placeholder="Rechercher un ami"><div>' + (friends.map(f => {
       const sub = { acceptee: preview(last[f.ami]), bloquee: 'Bloqué' }[f.statut] ?? (f.recue ? 'Veut être ton ami(e)' : 'Demande en attente');
@@ -2949,7 +2949,7 @@ document.addEventListener('keydown', (e) => {
     catch (e) { input.value = text; toast(e.message, 4500); }
   }
   async function action(id, what) {
-    if (what !== 'accepter' && !confirm('Confirmer ?')) return;
+    if (what !== 'accepter' && !await demander('Confirmer ?')) return;
     try { await sbRpc('ami_action', { p_id: Number(id), p_action: what }); friend = null; await load(); }
     catch (e) { toast(e.message, 4500); }
   }
@@ -3173,7 +3173,7 @@ document.addEventListener('keydown', (e) => {
         <button class="primary" data-login>${sbUser() ? '👤 Mon compte' : '🔑 Se connecter'}</button>`,
       param: () => `<div class="row-actions menu">${reglages.map(([id, l]) => `<button class="ghost" style="text-align:left" data-psec="${id}">${l}</button>`).join('')}</div>`,
       progres: () => `<div class="prog">${progressHTML()}</div>`,
-      rang: () => '<div class="card" id="rankBox"><p>Chargement…</p></div>'
+      rang: () => '<div class="card" id="rankBox"><p><span class="tourne">🔄</span></p></div>'
     };
     el.firstChild.innerHTML = `<button class="icon-btn" data-me="close" aria-label="Fermer" style="align-self:flex-end">✕</button>
       ${photoOK(d.photo) ? `<img class="avatar" src="${d.photo}" alt="Ma photo">` : '<div class="avatar vide" aria-label="Ajouter une photo">👤</div>'}
@@ -3459,7 +3459,7 @@ document.addEventListener('keydown', (e) => {
         chunks.push(part.value);
       }
       const lesson = cleanLesson(JSON.parse(await new Blob(chunks).text()));
-      if (!confirm('Ajouter la leçon « ' + lesson.title + ' » à Mes Cours ?')) return;
+      if (!await demander('Ajouter la leçon « ' + lesson.title + ' » à Mes Cours ?')) return;
       state.lessons.unshift(lesson); save(); go('lesson', { id: lesson.id });
     } catch (e) { toast('Lien de leçon invalide ou incomplet.'); }
   }
@@ -3774,9 +3774,9 @@ document.addEventListener('keydown', (e) => {
     group = null; screen(); clearInterval(timer);
     const fr = await friends();
     show(`${head('Nouveau groupe', 'Choisis tes amis', 'close')}<div class="card" style="margin:12px">
-      <p><b>Prix : 100 pts 🪙</b> <span id="grpSolde" class="small"></span><br><span class="small">Ajouter des membres est gratuit.</span></p>
+      <p><b>Prix : 100 pts 🪙</b> <span id="grpSolde"></span><br><span class="small">Ajouter des membres est gratuit.</span></p>
       <input type="text" id="grpName" maxlength="40" placeholder="Nom du groupe">${checks(fr)}${btn('Créer le groupe · 100 pts', 'create')}</div>`);
-    sbRpc('pts_solde').then(s => { const z = q('#grpSolde'); if (z) z.textContent = `· Ton solde : ${s.solde} pts`; }).catch(() => {});
+    sbRpc('pts_solde').then(s => { const z = q('#grpSolde'); if (z) z.textContent = ''; }).catch(() => {});
   }
 
   function bubbles() {
@@ -3850,7 +3850,7 @@ document.addEventListener('keydown', (e) => {
       state.lessons.unshift(cleanLesson(m.lecon)); save(); return toast('Leçon ajoutée ✅');
     }
     if (a === 'invite') { await sbRpc('grp_ajouter', { p_membres: checked(), p_g: group.id }); await open(true); return watch(); }
-    if (!confirm('Confirmer ?')) return;
+    if (!await demander('Confirmer ?')) return;
     await sbRpc('grp_retirer', { p_g: group.id, p_membre: a === 'kick' ? id : null });
     if (a === 'leave') { close(); return refresh(); }
     await open(true); watch();
@@ -3944,7 +3944,7 @@ document.addEventListener('keydown', (e) => {
     const actives = await sbRpc('speciales_liste').catch(() => null);
     const qa = await sbRpc('quota_admin_lire').catch(() => null);
     const de = (u) => u.num === 0 ? 5 : niveaux[u.id] || 3;
-    page('🛡️ Gestion des admins', `${btn('🔌 Gestion des API admin', 'apiadm')}${btn('🕘 Actions des administrateurs', 'journal')}
+    page('🛡️ Gestion des admins', `${btn('🔌 Gestion des API admin', 'apiadm')}${me.principal ? '<button class="ghost" data-reg="principal">👑 Paramètres admin principal</button><button class="ghost" data-reg="admin">🛠️ Paramètres admin</button><button class="ghost" data-reg="securite">🔒 Paramètres de sécurité</button>' : ''}${btn('🕘 Actions des administrateurs', 'journal')}
       <div class="card" style="flex-shrink:0"><h3>Niveaux d’autorisation</h3>${NIVEAUX.map(([t, d], i) => `<p><b>${i + 1}. ${t}</b> : ${d}</p>`).join('')}</div>
       ${users.filter(u => u.admin).map(u => `<div class="card" style="flex-shrink:0"><b>${esc(u.nom)}</b>${me.principal && u.num !== 0
         ? `<select data-niv="${esc(u.id)}">${NIVEAUX.slice(0, 4).map(([t], i) => `<option value="${i + 1}" ${de(u) === i + 1 ? 'selected' : ''}>${i + 1}. ${t}</option>`).join('')}</select>${btn('Enregistrer le niveau', 'niveau', u.id)}`
@@ -4000,7 +4000,7 @@ document.addEventListener('keydown', (e) => {
       if (!(await porte())) return;
       el = document.createElement('div');
       el.style.cssText = 'position:fixed;inset:0;z-index:46;background:var(--bg);';
-      el.innerHTML = '<div style="height:100%;max-width:640px;margin:auto;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px">Chargement…</div>';
+      el.innerHTML = '<div style="height:100%;max-width:640px;margin:auto;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px"><span class="tourne">🔄</span></div>';
       document.body.appendChild(el);
       await load();
       if (!me.admin) { el.remove(); el = null; return; }
@@ -4046,7 +4046,7 @@ document.addEventListener('keydown', (e) => {
       await sbRpc('quota_admin_enregistrer', { p_user: id || null, p_config: c }); toast('Quota enregistré ✅'); return quotaAdmin();
     }
     if (a === 'qadef') { await sbRpc('quota_admin_enregistrer', { p_user: id, p_config: null }); return quotaAdmin(); }
-    if (a === 'qazero') { if (confirm('Remettre à zéro ?')) { await sbRpc('quota_admin_reinitialiser', { p_user: id || null }); await quotaAdmin(); } return; }
+    if (a === 'qazero') { if (await demander('Remettre à zéro ?')) { await sbRpc('quota_admin_reinitialiser', { p_user: id || null }); await quotaAdmin(); } return; }
     if (a === 'nomsp') { await sbRpc('nommer_delegue', { p_user: id }); await load(); toast('Admin nommé ✅'); return user(id); }
     if (a === 'niveau') {
       const n = Number(el.querySelector(`[data-niv="${id}"]`).value);
@@ -4059,7 +4059,7 @@ document.addEventListener('keydown', (e) => {
         [x.name, x.type === 'checkbox' ? x.checked : x.type === 'number' ? Math.max(0, Math.floor(Number(x.value) || 0)) : x.value.trim()])));
       await sbRpc('quota_enregistrer', { p_config: niveaux }); toast('Quotas enregistrés ✅'); return quotas();
     }
-    if (a === 'qreset') { if (confirm('Remettre tous les compteurs à zéro ?')) { await sbRpc('quota_reinitialiser'); await quotas(); } return; }
+    if (a === 'qreset') { if (await demander('Remettre tous les compteurs à zéro ?')) { await sbRpc('quota_reinitialiser'); await quotas(); } return; }
     if (a === 'comptes') return page('💲 Comptes', '<p class="muted">Contenu à définir.</p>');
     if (a === 'autres') return page('… Autres', '<p class="muted">Contenu à définir.</p>');
     if (a === 'list') return list();
@@ -4067,7 +4067,7 @@ document.addEventListener('keydown', (e) => {
     if (a === 'user') return user(id);
     if (a === 'alias') { await sbRpc('admin_alias', { p_alias: id === '1' }); await load(); toast('Fait ✅'); return menu(); }
     if (a === 'contact') { await sbRpc('admin_contacter', { p_user: id }); el.remove(); el = null; return toast('Contact ajouté : ouvre la conversation dans Amis.'); }
-    if (!confirm('Confirmer ?')) return;
+    if (!await demander('Confirmer ?')) return;
     if (a === 'name' || a === 'unname') await sbRpc('admin_nommer', { p_user: id, p_admin: a === 'name', p_droits: [...el.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value) });
     else await sbRpc('admin_sanction', { p_user: id, p_action: a });
     await load(); toast('Fait ✅'); user(id);
@@ -4296,7 +4296,7 @@ new MutationObserver(() => { if (document.getElementById('amiFind')) boutonAdmin
       if (a === 'ia-idees') idees();
       if (a === 'ia-compiler') await compiler();
       if (a === 'ia-flags') await signaler();
-      if (a === 'ia-effacer' && confirm('Effacer la discussion avec l’assistante ?')) { const m = memoire(); m.chat = []; retenir(m); assistant(); }
+      if (a === 'ia-effacer' && await demander('Effacer la discussion avec l’assistante ?')) { const m = memoire(); m.chat = []; retenir(m); assistant(); }
     } finally { travail = false; }
   }
 
@@ -4320,7 +4320,7 @@ new MutationObserver(() => { if (document.getElementById('amiFind')) boutonAdmin
       if (a === 'annonces') await annonces();
       if (a === 'annsend') await publier();
       if (a === 'media') await voir(b, id);
-      if (a === 'anndel' && confirm('Supprimer cette annonce ?')) { await sbRpc('annonce_supprimer', { p_id: Number(id) }); await annonces(); }
+      if (a === 'anndel' && await demander('Supprimer cette annonce ?')) { await sbRpc('annonce_supprimer', { p_id: Number(id) }); await annonces(); }
       if (a === 'inbox') await inbox();
       if (a === 'ai') assistant();
       if (a.startsWith('ia-')) await actionIA(a);
@@ -4402,7 +4402,7 @@ new MutationObserver(() => { if (document.getElementById('amiFind')) boutonAdmin
       if (a === 'copy') { await navigator.clipboard.writeText(text); toast('Copié ✅'); }
       if (a === 'share') { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Copié ✅'); } }
       if (a === 'del') {
-        if (!confirm('Supprimer définitivement pour tout le monde ?')) return;
+        if (!await demander('Supprimer définitivement pour tout le monde ?')) return;
         let done = 0;
         const total = chosen.size;
         for (const type of ['ami', 'grp', 'sup']) {
@@ -5008,7 +5008,7 @@ document.addEventListener('click', (e) => {
     hideLoading();
     enCours = false;
     if (state.draft !== d) return;
-    if (erreurs.length && !confirm('Erreurs possibles :\n\n' + erreurs.join('\n') + '\n\nPublier quand même ? (la leçon ne donnera pas de points)')) { renderEditForm(); return; }
+    if (erreurs.length && !await demander('Erreurs possibles :\n\n' + erreurs.join('\n') + '\n\nPublier quand même ? (la leçon ne donnera pas de points)')) { renderEditForm(); return; }
     enregistrerAvant();
   };
 })();
@@ -5022,6 +5022,7 @@ document.addEventListener('click', (e) => {
   function ecran(html) {
     if (!el) {
       el = document.createElement('div');
+      el.id = 'defiScreen';
       el.style.cssText = 'position:fixed;inset:0;z-index:900;overflow:auto;padding:16px 16px 60px;display:flex;flex-direction:column;gap:10px;background:var(--bg,#111);color:var(--text,#fff)';
       document.body.appendChild(el);
     }
@@ -5037,20 +5038,26 @@ document.addEventListener('click', (e) => {
   }
 
   async function liste() {
-    ecran('<p>Chargement…</p>');
+    if (data) rendre(); else ecran('<h2>🌐 Quiz en ligne</h2><div class="tourne">🔄</div>');
     if (!window.sbUser || !sbUser()) return ecran('<p>Connecte-toi pour participer aux quiz en ligne.</p>');
-    await envoyerLecons();
+    envoyerLecons().catch(() => {});
     data = await sbRpc('defi_liste');
-    ecran(`<h2>🌐 Quiz en ligne</h2><p>Ton solde : <b>${data.solde} points</b></p>
-      ${data.admin ? bouton('＋ Nouveau défi', 'nouveau', '', 'primary') : ''}
+    if (el) rendre();
+  }
+  function rendre() {
+    ecran(`<h2>🌐 Quiz en ligne</h2>
+      <button class="ghost" data-pq="classement">🏆 Classement</button>
+      <button class="primary" onclick="pqOuvrir('form')">➕ Ajouter un quiz</button><button class="ghost" data-pq="projets">💡 Projets</button>
       ${data.defis.map(d => `<div class="card" ${data.admin ? `data-gq="defi_gerer" data-id="${esc(String(d.id))}"` : ''}>${data.admin ? '<button class="ghost" data-gm style="float:right;width:auto" aria-label="Options">⋯</button>' : ''}<h3>${esc(d.titre)}</h3>
         <p class="muted small">${d.nb} questions · ${d.points} points · mise 5<br>${d.recompense ? '🎁 ' + esc(d.recompense) + '<br>' : ''}Jusqu’au ${new Date(d.fin).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</p>
         ${data.admin ? '' : d.score !== null ? `<p>Déjà joué : ${d.score}/${d.nb}</p>` : new Date(d.fin) < new Date() ? '<p>Terminé</p>' : bouton(d.inscrit ? 'Reprendre' : 'Participer (−5 points)', 'jouer', d.id, 'primary')}</div>`).join('') || '<p>Aucun défi pour le moment.</p>'}`);
+    el.insertAdjacentHTML('beforeend', '<div id="defiMembres" style="display:flex;flex-direction:column;gap:10px;flex-shrink:0"></div>');
+    window.pqCartes?.(q('#defiMembres'));
   }
 
   async function jouer(id) {
     const d = data.defis.find(x => String(x.id) === id);
-    if (!d.inscrit && !confirm('Miser 5 points ? Il faut 80 % de bonnes réponses pour gagner.')) return;
+    if (!d.inscrit && !await demander('Miser 5 points ? Il faut 80 % de bonnes réponses pour gagner.')) return;
     const questions = await sbRpc('defi_rejoindre', { p_defi: d.id });
     ouvert = { id: d.id, nb: questions.length };
     ecran(`<h2>${esc(d.titre)}</h2>${questions.map((x, i) => `<div class="card"><p><b>${i + 1}. ${esc(x.question)}</b></p>
@@ -5064,26 +5071,22 @@ document.addEventListener('click', (e) => {
     const r = await sbRpc('defi_repondre', { p_defi: ouvert.id, p_reponses: rep });
     window.jouerReponse?.(r.gagne);
     ecran(`<h2>${r.gagne ? '🏆 Gagné !' : 'Perdu'}</h2><p>${r.bons}/${r.nb} bonnes réponses</p>
-      <p>${r.gagne ? 'Mise rendue et +' + r.points + ' points' : 'Les 5 points misés sont perdus.'}</p>
+      <p>${r.gagne ? 'Mise rendue et 🪙+' + r.points : 'Les 5 points misés sont perdus.'}</p>
       ${r.recompense ? `<p>🎁 ${esc(r.recompense)}</p>` : ''}${bouton('Voir les défis', 'ouvrir')}`);
   }
 
   function nouveau() {
-    const lecons = state.lessons.filter(l => l.questions?.length);
-    ecran(`<h2>Nouveau défi</h2>
-      <label>Questions de la leçon</label><select id="dfL">${lecons.map(l => `<option value="${esc(l.id)}">${esc(l.title)}</option>`).join('')}</select>
-      <label>Points (10, 50 ou plus)</label><input id="dfP" type="number" min="10" value="10">
-      <label>Récompense</label><input id="dfR" placeholder="Ex : badge Champion">
-      <label>Durée en heures</label><input id="dfH" type="number" min="1" value="24">
-      ${bouton('Publier le défi', 'publier', '', 'primary')}`);
+    ecran(`<h2>Nouveau défi</h2><label>Titre</label><input type="text" id="dfT"><div id="dfQ"></div>
+    <label>Points (10 minimum)</label><input id="dfP" type="number" min="10" value="10"><label>Récompense</label><input type="text" id="dfR" placeholder="Ex : badge Champion">
+    <label>Durée en heures</label><input id="dfH" type="number" min="1" value="24">${bouton('Publier le défi', 'publier', '', 'primary')}`);
+    q('#dfQ').lire = editeurQuestions(q('#dfQ'), []);
   }
-
   async function publier() {
-    const l = getLesson(q('#dfL').value), points = Number(q('#dfP').value), heures = Number(q('#dfH').value);
-    if (!l) return toast('Crée d’abord une leçon.');
-    if (l.verifie !== true) return toast('Cette leçon doit d’abord être vérifiée : réenregistre-la.');
+    const titre = q('#dfT').value.trim(), points = Number(q('#dfP').value), heures = Number(q('#dfH').value);
+    if (!titre) return toast('Ajoute un titre.');
     if (!(points >= 10) || !(heures >= 1)) return toast('Points : 10 minimum. Durée : 1 heure minimum.');
-    await sbRpc('defi_creer', { p_titre: l.title, p_questions: l.questions, p_points: Math.round(points), p_recompense: q('#dfR').value, p_heures: Math.round(heures) });
+    const questions = q('#dfQ').lire();
+    await sbRpc('defi_creer', { p_titre: titre, p_questions: questions, p_points: Math.round(points), p_recompense: q('#dfR').value, p_heures: Math.round(heures) });
     toast('Défi publié ✅');
     return liste();
   }
@@ -5256,77 +5259,166 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
     if (!el) {
       el = document.createElement('div');
       el.id = 'pqScreen';
-      el.style.cssText = 'position:fixed;inset:0;z-index:48;overflow-y:auto;background:var(--bg);color:var(--text)';
+      el.style.cssText = 'position:fixed;inset:0;z-index:950;overflow-y:auto;background:var(--bg);color:var(--text)';
       el.addEventListener('click', clic); document.body.appendChild(el);
     }
     const sous = !html.includes('id="pqListe"');
-    el.innerHTML = `<div class="wa-head" style="padding-top:calc(8px + env(safe-area-inset-top))"><button class="ghost" style="width:auto" aria-label="Retour" data-pq="${sous ? 'retour' : 'fermer'}">‹</button><b>🪙 Points et quiz</b></div>
+    el.innerHTML = `<div class="wa-head" style="padding-top:calc(8px + env(safe-area-inset-top))"><button class="ghost" style="width:auto" aria-label="Retour" data-pq="${sous ? 'retour' : 'fermer'}">‹</button><b>${html.includes('pqPoints') ? 'Mes points' : 'Quiz'}</b></div>
       <div style="display:flex;flex-direction:column;gap:8px;max-width:640px;margin:auto;padding:12px">${sous ? `<div class="card">${html}</div>` : html}</div>`;
   }
   async function accueil() {
-    const s = await sbRpc('pts_solde');
+    const [s, hist] = await Promise.all([sbRpc('pts_solde'), sbRpc('pts_historique')]);
     cache = { u: sbUser().id, t: Date.now(), p: Promise.resolve(s) };
     document.querySelectorAll('[data-pq-open]').forEach(x => afficher(x, solde(s)));
-    const amis = s.admin ? (await sbRpc('ami_liste')).filter(f => f.statut === 'acceptee') : [];
-    voir(`<div class="card"><h3>${solde(s)}</h3><p class="small">Créer un groupe : 100 pts · Créer un quiz : 100 à 500 pts · Un essai : 1 pt</p></div>${s.badges > 0 ? b('🏷 Convertir 1 badge en 1000 pts', 'convertir') : ''}${b('➕ Créer un quiz', 'form')}${s.admin ? '' : b('💡 Proposer un projet', 'projet')}<div id="pqListe"></div>${s.admin ? `<h3>Donner des points (10 max par mois)</h3>
-      <select id="pqAmi">${amis.map(f => `<option value="${esc(f.ami)}">${esc(f.nom)}</option>`).join('')}</select>
-      <input type="number" id="pqN" min="1" placeholder="Nombre de points">${b('Donner', 'donner')}` : ''}`);
-    const etats = { propose: 'en attente', finance: 'financé', refuse: 'refusé', publie: 'publié' };
-    q('#pqListe').insertAdjacentHTML('beforebegin', (await sbRpc('pq_projets_liste')).map(p => `<div class="card"><h3>💡 ${esc(p.titre)}</h3><p class="small">${esc(p.description)} · ${p.recompense} pts · ${etats[p.statut]}</p>${
-      s.admin && p.statut === 'propose' ? b(`💰 Financer (${p.recompense * 10} pts)`, 'financer', p.id) + b('Refuser', 'refuser', p.id)
-      : !s.admin && p.statut === 'finance' ? b('Créer le quiz financé', 'form', p.id) : ''}</div>`).join(''));
-    await liste(); timer = setInterval(() => liste().catch(() => {}), 5000);
+    voir(`<div id="pqPoints"></div>${s.badges > 0 ? b('🏷 Convertir 1 badge en 1000 pts', 'convertir') : ''}
+      <div class="card"><h3>Partager des points</h3><p class="small">Par mois : ${s.admin ? '100' : '1000'} pts au total, ${s.admin ? '10' : '100'} par personne.</p>
+      ${b('👤 Ajouter une personne', 'personne')}<input type="hidden" id="pqAmi"><input type="number" id="pqN" min="1" placeholder="Nombre de points">${b('Envoyer', 'donner')}</div>
+      <div class="card"><h3>Historique</h3>${hist.map(m => `<p class="small">${m.delta > 0 ? '+' : ''}${m.delta} 🪙 · ${esc(m.motif)}<br>${new Date(m.le).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</p>`).join('') || '<p>Aucun mouvement.</p>'}</div>`);
   }
-  async function liste() {
-    const l = await sbRpc('pq_liste'), z = el && q('#pqListe');
-    if (z) z.innerHTML = l.map(x => `<div class="card" ${x.mien ? `data-gq="pq_gerer" data-id="${x.id}"` : ''}>${x.mien ? '<button class="ghost" data-gm style="float:right;width:auto" aria-label="Options">⋯</button>' : ''}<h3>${esc(x.titre)}</h3><p class="small">${esc([x.matiere, x.categorie, x.niveau].filter(Boolean).join(' · '))} · récompense ${x.recompense} pts · ${x.nb} questions</p>
-      ${x.mien ? `<p class="small">👥 ${x.stats.participants} · ✅ ${x.stats.victoires} · ❌ ${x.stats.defaites} · 🔁 ${x.stats.reessais}</p>` : x.gagne ? '<p class="small">Gagné ✅</p>' : x.reste > 0 ? b(`▶️ Jouer (1 pt) · ${x.reste} tentative(s)`, 'jouer', x.id) : '<p class="small">Plus de tentative</p>'}</div>`).join('') || '<p>Aucun quiz.</p>';
+  async function projets() {
+    const [s, l] = await Promise.all([sbRpc('pts_solde'), sbRpc('pq_projets_liste')]);
+    const etats = { propose: 'en attente', finance: 'financé', refuse: 'refusé', publie: 'publié' };
+    voir(`<h3>💡 Projets de quiz</h3>${s.admin ? '' : b('➕ Proposer un projet', 'projet')}${l.map(p => `<div class="card"><h3>${esc(p.titre)}</h3><p class="small">${esc(p.description)} · ${p.recompense} pts · ${etats[p.statut]}</p>${
+      s.admin && p.statut === 'propose' ? b(`💰 Financer (${p.recompense * 10} pts)`, 'financer', p.id) + b('Refuser', 'refuser', p.id)
+      : !s.admin && p.statut === 'finance' ? b('Créer le quiz financé', 'form', p.id) : ''}</div>`).join('') || '<p>Aucun projet.</p>'}`);
+  }
+  function retourQuiz() {
+    clearInterval(timer); el?.remove(); el = null;
+    const z = document.getElementById('defiMembres');
+    if (z) window.pqCartes(z); else document.querySelector('[data-defi="ouvrir"]')?.click();
+  }
+  let tri = { k: 'tout' };
+  const trier = (l, a) => {
+    const v = (x, k) => a[x.id]?.[k] || 0;
+    if (tri.k === 'cat') return l.filter(x => x.categorie === tri.v && (!tri.n || tri.n === 'tout' || x.niveau === tri.n));
+    if (tri.k === 'favoris') return l.filter(x => a[x.id]?.favori);
+    if (tri.k === 'miens') return l.filter(x => x.mien);
+    if (tri.k === 'joues') return [...l].sort((x, y) => v(y, 'joueurs') - v(x, 'joueurs'));
+    if (tri.k === 'notes') return [...l].sort((x, y) => v(y, 'likes') - v(y, 'dislikes') - v(x, 'likes') + v(x, 'dislikes'));
+    return l;
+  };
+  async function liste(z = el && q('#pqListe')) {
+    const [tous, avis] = await Promise.all([sbRpc('pq_liste'), sbRpc('pq_avis_liste').catch(() => ({}))]);
+    const dansPage = z?.id === 'quizListe';
+    const l = dansPage ? trier(tous, avis) : tous;
+    const avisHtml = x => { const a = avis[x.id] || {}; const s = (t, act, on) => `<button class="ghost" style="width:auto;flex:1${on ? ';outline:2px solid var(--accent)' : ''}" data-pq="${act}" data-id="${x.id}">${t}</button>`;
+      return `<div style="display:flex;gap:6px">${s(`👍 ${a.likes || 0}`, 'like', a.vote === 1)}${s(`👎 ${a.dislikes || 0}`, 'dislike', a.vote === -1)}${s(`${a.favori ? '💙' : '🤍'} ${a.favoris || 0}`, 'favori', a.favori)}</div>`; };
+    if (z) z.innerHTML = l.map(x => `<div class="card" ${x.mien ? `data-gq="pq_gerer" data-id="${x.id}"` : ''}>${x.mien ? '<button class="ghost" data-gm style="float:right;width:auto" aria-label="Options">⋯</button>' : ''}<h3>${esc(x.titre)}</h3><p class="small">${esc([x.matiere, x.categorie, x.niveau].filter(Boolean).join(' · '))} · ${x.gratuit ? `sans récompense${x.bonus ? ` · 1re réussite +${x.bonus}` : ''}` : `récompense ${x.recompense} pts (doublée au 1er 100 %)`} · ${x.nb} questions</p>
+      ${x.mien ? `<p class="small">👥 ${x.stats.participants} · ✅ ${x.stats.victoires} · ❌ ${x.stats.defaites} · 🔁 ${x.stats.reessais}</p>${b('🧪 Tester', 'libre', x.id)}` : x.gagne ? '<p class="small">Gagné ✅</p>' + b('🎯 Rejouer sans récompense', 'libre', x.id) : x.reste > 0 ? b(x.gratuit ? '▶️ Jouer (gratuit)' : `▶️ Jouer (1 pt) · ${x.reste} tentative(s)`, 'jouer', x.id) : b('🎯 S’entraîner sans récompense', 'libre', x.id)}${b('🏆 Classement', 'top', x.id)}${avisHtml(x)}</div>`).join('') || '<p>Aucun quiz.</p>';
   }
   let projet = null;
   const choixR = `<label>Récompense (coût = 10 fois plus)</label><select id="pqR">${[10, 20, 30, 40, 50].map(n => `<option value="${n}">${n} pts (coût ${n * 10})</option>`).join('')}</select>`;
+  let lireQ;
+  let enProjet = false;
   function form(id) {
-    projet = id || null;
-    voir(`<h3>Informations sur le quiz</h3>${champ('pqT', 'Titre')}${champ('pqM', 'Matière (ou « Divers »)')}${champ('pqC', 'Catégorie')}${champ('pqNi', 'Niveau')}
-      ${projet ? '<p class="small">Projet financé : la récompense est celle du projet.</p>' : choixR}
-      <label>Questions posées à chaque joueur</label><input type="number" id="pqNb" min="5" max="50" value="10">
-      <p class="small">Prépare au moins 2,5 fois plus de questions (10 posées → 25). 25 = 3 tentatives, 35 = 4, 45 ou plus = 5.</p>
-      <label>Questions : une ligne vide entre deux, * devant la bonne réponse</label>
-      <textarea id="pqQ" rows="10" placeholder="Combien font 2+2 ?&#10;3&#10;*4&#10;5"></textarea>${b('Publier', 'publier')}`);
+    enProjet = id === 'nouveau';
+    projet = enProjet ? null : id || null;
+    voir(`<h3>${enProjet ? 'Nouveau projet' : 'Nouveau quiz'}</h3>${projet || enProjet ? '' : '<label>Type</label><select id="pqType"><option value="1">Sans récompense (10 pts)</option><option value="2">Avec récompense</option></select>'}
+      ${champ('pqT', 'Titre')}${champ('pqM', 'Matière (ou « Divers »)')}<p class="small">La catégorie et le niveau sont choisis par l’assistant IA.</p>
+      <div id="pqB"><label>Bonus à la 1re réussite, à tes frais (facultatif)</label><input type="number" id="pqBonus" min="0" value="0"></div>
+      <div id="pqA"><label>Questions posées à chaque joueur</label><select id="pqNb">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map(n => `<option value="${n}">${n} questions : récompense ${2 * n - 10} pts, coût ${20 * n - 100}</option>`).join('')}</select>
+      <p class="small">Réservé aux propriétaires ou admins d’un groupe. Prépare 2,5 fois plus de questions que posées.</p></div>
+      <p class="small">Coche une seule bonne réponse par question.</p><div id="pqQ"></div>${b(enProjet ? '📨 Envoyer' : 'Publier', 'publier')}`);
+    lireQ = editeurQuestions(q('#pqQ'), []);
+    const type = q('#pqType'), maj = () => { const g = !!type && type.value === '1'; q('#pqA').hidden = g; q('#pqB').hidden = !g; };
+    if (type) type.onchange = maj;
+    maj();
   }
+  async function top(id) {
+    const l = await sbRpc('pq_top', { p_quiz: id || null });
+    voir(`<h3>🏆 ${id ? 'Top 10 du quiz' : 'Top 100 des joueurs'}</h3>${l.map((x, i) => `<p>${i + 1}. ${esc(x.nom)} · ${x.score} ${id ? 'bonne(s) réponse(s)' : 'quiz réussi(s)'}</p>`).join('') || '<p>Personne pour l’instant.</p>'}`);
+  }
+  document.addEventListener('click', e => { if (e.target.closest('#defiScreen [data-pq]')) clic(e); });
+  window.pqCartes = z => {
+    if (!z) return;
+    z.innerHTML = '<button class="ghost" data-pq="tri">↕️ Trier par</button><div id="quizListe" style="display:flex;flex-direction:column;gap:10px"></div>';
+        liste(z.lastChild).catch(x => toast(x.message));
+  };
+  window.pqOuvrir = v => (v === 'form' ? Promise.resolve(form()) : v === 'top' ? top() : accueil()).catch(e => toast(e.message));
   let essai;
+  function question() {
+    const qu = essai.questions[essai.i], n = essai.questions.length;
+    voir(`<p class="small">Question ${essai.i + 1} / ${n} · ✅ ${essai.res.filter(Boolean).length}</p><progress max="${n}" value="${essai.i}" style="width:100%"></progress>
+      <h3>${esc(qu.question)}</h3>${qu.choix.map((c, j) => b(esc(c), 'rep', j)).join('')}`);
+  }
+  async function bilan() {
+    const r = essai.libre ? { bons: essai.res.filter(Boolean).length, total: essai.questions.length } : await sbRpc('pq_terminer', { p_essai: essai.essai }), taux = Math.round(100 * r.bons / r.total);
+    voir(`<h3>${taux >= 80 ? '🎉 Victoire' : '📋 Bilan'} : ${taux} %</h3><p>${r.bons} bonne(s) réponse(s) sur ${r.total}</p>
+      ${essai.questions.map((qu, i) => `<p>${essai.res[i] ? '✅' : '❌'} ${esc(qu.question)}</p>`).join('')}`);
+    if (taux >= 80) {
+      window.jouerVictoire?.();
+      for (let i = 0; i < 60; i++) {
+        const p = document.createElement('span'); p.className = 'paillette'; p.textContent = ['🎊', '✨', '🎉'][i % 3];
+        p.style.left = Math.random() * 100 + 'vw'; p.style.animationDuration = 2 + Math.random() * 2 + 's';
+        document.body.appendChild(p); setTimeout(() => p.remove(), 4200);
+      }
+    }
+  }
   async function clic(e) {
     const x = e.target.closest('[data-pq]'); if (!x || x.disabled) return;
     const a = x.dataset.pq; x.disabled = true;
     try {
       if (a === 'fermer') { clearInterval(timer); el.remove(); el = null; }
-      else if (a === 'retour') await accueil();
+      else if (a === 'libre') { essai = { libre: true, questions: await sbRpc('pq_entrainer', { p_quiz: x.dataset.id }), i: 0, res: [] }; question(); }
+      else if (a === 'personne') choisirPersonne(p => { q('#pqAmi').value = p.id; const z = q('[data-pq="personne"]'); if (z) z.textContent = '👤 ' + p.nom; });
+      else if (['like', 'dislike', 'favori'].includes(a)) { await sbRpc('pq_noter', { p_quiz: x.dataset.id, p_action: a }); await liste(x.closest('#quizListe') || undefined); }
+      else if (a === 'classQuiz' || a === 'classJoueurs') {
+        const l = await sbRpc(a === 'classQuiz' ? 'pq_classement_quiz' : 'pq_classement_joueurs');
+        voir(`<h3>🏆 ${a === 'classQuiz' ? 'Classement des quiz' : 'Classement des joueurs'}</h3>${l.map((r, i) => `<p><b>${i + 1}. ${esc(r.nom)}</b><br><span class="small">${esc(r.detail)}</span></p>`).join('') || '<p>Rien à classer pour l’instant.</p>'}`);
+      }
+      else if (a === 'tri') {
+        const k = await choisir('Trier par', [['tout', 'Tout'], ['cat', 'Catégorie et niveau'], ['joues', 'Plus joués'], ['notes', 'Mieux notés'], ['favoris', 'Favoris'], ['miens', 'Mes créations']], tri.k);
+        if (k === 'cat') {
+          const v = await choisir('Catégorie', ['Maternelle', 'Fondamental', 'Secondaire', 'Universitaire'].map(c => [c, c]));
+          const n = v && await choisir('Niveau', [['tout', 'Tout'], ['Facile', 'Facile'], ['Moyen', 'Moyen'], ['Difficile', 'Difficile']]);
+          if (n) tri = { k, v, n };
+        } else if (k) tri = { k };
+        await liste(document.getElementById('quizListe'));
+      }
+      else if (a === 'classement') voir(`<h3>🏆 Classement</h3>${b('📝 Classement des quiz', 'classQuiz')}${b('👤 Classement des joueurs', 'classJoueurs')}`);
+      else if (a === 'favoris') { favoris = !favoris; x.textContent = favoris ? '📚 Tous les quiz' : '💙 Mes favoris'; await liste(document.getElementById('quizListe')); }
+      else if (a === 'top') await top(x.dataset.id);
+      else if (a === 'retour') retourQuiz();
+      else if (a === 'projets') await projets();
       else if (a === 'form') form(x.dataset.id);
-      else if (a === 'convertir') { if (confirm('Convertir 1 badge en 1000 pts ?')) await sbRpc('pts_convertir'); await accueil(); }
-      else if (a === 'projet') voir(`<h3>Proposer un projet de quiz</h3>${champ('pqT', 'Titre')}${champ('pqD', 'Description : matière, niveau, objectif')}${choixR}${b('Envoyer', 'proposer')}`);
-      else if (a === 'proposer') { await sbRpc('pq_proposer', { p_titre: q('#pqT').value, p_description: q('#pqD').value, p_recompense: Number(q('#pqR').value) }); await accueil(); }
-      else if (a === 'financer' || a === 'refuser') { await sbRpc('pq_decider', { p_id: x.dataset.id, p_financer: a === 'financer' }); await accueil(); }
-      else if (a === 'donner') { await sbRpc('pts_donner', { p_user: q('#pqAmi').value, p_n: Number(q('#pqN').value) }); await accueil(); }
+      else if (a === 'convertir') { if (await demander('Convertir 1 badge en 1000 pts ?')) await sbRpc('pts_convertir'); await accueil(); }
+      else if (a === 'projet') form('nouveau');
+      else if (a === 'proposer') { await sbRpc('pq_proposer', { p_titre: q('#pqT').value, p_description: q('#pqD').value, p_recompense: Number(q('#pqR').value) }); await projets(); }
+      else if (a === 'financer' || a === 'refuser') { await sbRpc('pq_decider', { p_id: x.dataset.id, p_financer: a === 'financer' }); await projets(); }
+      else if (a === 'donner') { await sbRpc('pts_transferer', { p_user: q('#pqAmi').value, p_n: Number(q('#pqN').value) }); await accueil(); }
       else if (a === 'publier') {
-        const questions = q('#pqQ').value.trim().split(/\n\s*\n/).map(bloc => {
-          const [question, ...c] = bloc.split('\n').map(t => t.trim()).filter(Boolean);
-          if (c.filter(t => t.startsWith('*')).length !== 1) throw new Error('Il faut une seule réponse avec * par question.');
-          return { question, choix: c.map(t => t.replace(/^\*/, '')), bonne: c.findIndex(t => t.startsWith('*')) };
-        });
-        const v = id => q(id).value.trim();
+        const v = s => q(s).value.trim(), gratuit = q('#pqType')?.value === '1';
         if (!v('#pqT') || !v('#pqM')) throw new Error('Titre et matière obligatoires.');
-        await sbRpc('pq_creer', { p: { titre: v('#pqT'), matiere: v('#pqM'), categorie: v('#pqC'), niveau: v('#pqNi'), recompense: projet ? 10 : Number(v('#pqR')), nb: Number(v('#pqNb')), projet, questions } });
-        await accueil();
+        const questions = lireQ().map(x => {
+          if (x.answer.length !== 1) throw new Error('Une seule bonne réponse par question.');
+          return { question: x.question, choix: x.options, bonne: x.answer[0] };
+        });
+        const p = { titre: v('#pqT'), matiere: v('#pqM'), ...await classer(v('#pqT'), questions), questions };
+        if (enProjet) { await sbRpc('pq_proposer_complet', { p: { ...p, nb: Number(v('#pqNb')) } }); toast('Projet envoyé ✅'); await projets(); x.disabled = false; return; }
+        if (gratuit) await sbRpc('pq_creer_gratuit', { p: { ...p, bonus: Number(v('#pqBonus')) || 0 } });
+        else await sbRpc('pq_creer', { p: { ...p, projet, nb: Number(v('#pqNb')) } });
+        retourQuiz();
       } else if (a === 'jouer') {
         essai = await sbRpc('pq_jouer', { p_quiz: x.dataset.id });
-        voir(essai.questions.map((qu, i) => `<label>${esc(qu.question)}</label><select data-rep="${i}"><option value="-1">Choisir…</option>${qu.choix.map((c, j) => `<option value="${j}">${esc(c)}</option>`).join('')}</select>`).join('') + b('Valider', 'valider'));
-      } else if (a === 'valider') {
-        const r = await sbRpc('pq_repondre', { p_essai: essai.essai, p_reponses: [...el.querySelectorAll('[data-rep]')].map(s => Number(s.value)) });
-        toast(r.bons === r.total ? 'Victoire 🎉' : `${r.bons}/${r.total} : réessaie`, 4000); await accueil();
+        essai.i = 0; essai.res = []; question();
+      } else if (a === 'rep') {
+        const juste = essai.questions[essai.i].bonne;
+        const r = essai.libre ? { ok: Number(x.dataset.id) === juste, bonne: juste } : await sbRpc('pq_verifier', { p_essai: essai.essai, p_i: essai.i, p_choix: Number(x.dataset.id) });
+        const choix = [...el.querySelectorAll('[data-pq="rep"]')];
+        choix.forEach(c => c.disabled = true);
+        x.style.background = r.ok ? '#1e9e50' : '#c0392b'; x.style.color = '#fff';
+        if (!r.ok && r.bonne !== null) choix[r.bonne].style.outline = '3px solid #1e9e50';
+        window.jouerReponse?.(r.ok);
+        essai.res.push(r.ok);
+        await new Promise(ok => setTimeout(ok, 1100));
+        if (!el) return;
+        if (++essai.i < essai.questions.length) question(); else await bilan();
+        return;
       }
     } catch (err) { toast(err.message, 4500); }
     x.disabled = false;
   }
-  const solde = s => `🪙${s.solde}${s.admin && s.badges > 0 ? ` 🏷${s.badges}` : ''}`;
+  const solde = s => `${s.admin ? `🏷${s.badges ?? 0}\n` : ''}🪙${s.solde}`;
   document.addEventListener('click', e => { if (e.target.closest('[data-pq-open]')) accueil().catch(err => toast(err.message, 4500)); });
   let cache = null;
   const lire = () => {
@@ -5391,9 +5483,18 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
       const infos = () => fenetre('<h3>ℹ️ Informations</h3>' + Object.entries(d).filter(([k, v]) => k !== 'id' && v !== null && v !== '' && typeof v !== 'object')
         .map(([k, v]) => `<p><b>${esc(NOMS[k] || k.replace(/_/g, ' '))} :</b> ${esc(String(valeur(v)))}</p>`).join(''));
       if (!menu) return infos();
-      const f = fenetre(`<h3>${esc(d.titre)}</h3><button class="ghost" data-mod>✏️ Modifier</button><button class="ghost" data-sup>🗑️ Supprimer</button>`);
+      const f = fenetre(`<h3>${esc(d.titre)}</h3><button class="ghost" data-mod>✏️ Modifier</button><button class="ghost" data-sup>🗑️ Supprimer</button>${fn === 'defi_gerer' ? '<button class="ghost" data-qs>📝 Questions et réponses</button>' : ''}`);
+      const qs = f.querySelector('[data-qs]');
+      if (qs) qs.onclick = async () => {
+        try {
+          const liste = await appel('questions'); f.remove();
+          const g = fenetre('<h3>📝 Questions</h3><div></div><button class="primary" data-ok>Enregistrer</button>');
+          const lire = editeurQuestions(g.querySelector('h3 + div'), liste);
+          g.querySelector('[data-ok]').onclick = async () => { try { await appel('modifier', { questions: lire() }); g.remove(); toast('Enregistré ✅'); } catch (x) { toast(x.message); } };
+        } catch (x) { toast(x.message); }
+      };
       f.querySelector('[data-sup]').onclick = async () => {
-        if (!confirm('Supprimer définitivement ce quiz ?')) return;
+        if (!await demander('Supprimer ce quiz pour tout le monde ? Cette action est définitive.')) return;
         try { await appel('supprimer'); c.remove(); f.remove(); toast('Quiz supprimé'); } catch (x) { toast(x.message); }
       };
       f.querySelector('[data-mod]').onclick = () => {
@@ -5431,6 +5532,225 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
     const s = document.getElementById('amiFind');
     if (s && !document.getElementById('defiSocial')) s.insertAdjacentHTML('beforebegin', '<button type="button" class="ghost" id="defiSocial" data-defi="ouvrir">🌐 Quiz en ligne</button>');
   }).observe(main, { childList: true, subtree: true });
+})();
+</script>
+<style>
+input[type=number],input[type=datetime-local]{width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:12px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:inherit;font:inherit}
+.tourne{display:block;width:max-content;margin:30vh auto;font-size:44px;animation:tourne 1s linear infinite}
+@keyframes tourne{to{transform:rotate(360deg)}}
+</style>
+<script>
+function boite(html) {
+  const f = document.createElement('div'); f.className = 'sheet'; f.style.zIndex = 9600;
+  f.innerHTML = `<div><div class="card">${html}</div></div>`; document.body.appendChild(f); return f;
+}
+function demander(message) {
+  return new Promise(ok => {
+    const f = boite('<p data-m></p><button class="primary" data-o>Confirmer</button><button class="ghost" data-n>Annuler</button>');
+    f.querySelector('[data-m]').textContent = message;
+    f.querySelector('[data-o]').onclick = () => { f.remove(); ok(true); };
+    f.querySelector('[data-n]').onclick = () => { f.remove(); ok(false); };
+  });
+}
+async function choisirPersonne(choisi) {
+  const f = boite('<h3>👤 Ajouter une personne</h3><input type="text" placeholder="Rechercher"><div data-l><div class="tourne">🔄</div></div><button class="ghost" data-n>Fermer</button>');
+  f.querySelector('[data-n]').onclick = () => f.remove();
+  try {
+    const admin = (await sbRpc('admin_moi'))?.admin;
+    const gens = admin ? (await sbRpc('admin_liste')).filter(u => u.id !== sbUser().id)
+      : (await sbRpc('ami_liste')).filter(a => a.statut === 'acceptee').map(a => ({ id: a.ami, nom: a.nom }));
+    const z = f.querySelector('[data-l]'), c = f.querySelector('input');
+    const montrer = () => {
+      z.replaceChildren(...gens.filter(g => (g.nom || '').toLowerCase().includes(c.value.toLowerCase())).map(g => {
+        const x = document.createElement('button'); x.className = 'ghost'; x.textContent = g.nom || 'Sans nom';
+        x.onclick = () => { f.remove(); choisi(g); }; return x;
+      }));
+    };
+    c.oninput = montrer; montrer();
+  } catch (e) { f.remove(); toast(e.message); }
+}
+// Éditeur de questions avec assistant IA ; renvoie une fonction qui lit et vérifie
+function editeurQuestions(zone, depart) {
+  zone.innerHTML = '<div data-l></div><button class="ghost" data-plus>➕ Question</button><label>🤖 Assistant IA</label><label>Sujet des questions à générer</label><textarea rows="2" data-sujet placeholder="Ex : les fractions, pour le secondaire"></textarea><label>Nombre de questions à générer (1 à 20)</label><input type="number" data-nb min="1" max="20" value="5"><button class="ghost" data-ia>✨ Générer des questions</button>';
+  const liste = zone.querySelector('[data-l]');
+  function ajouter(qu = {}) {
+    const c = document.createElement('div'); c.className = 'card';
+    c.innerHTML = '<label>Énoncé de la question</label><textarea rows="2" placeholder="Ex : Combien font 1 + 1 ?"></textarea><p class="small">Coche la ou les bonnes réponses.</p>'
+      + [0, 1, 2, 3, 4, 5].slice(0, Math.max(4, qu.options?.length || 0)).map(() => '<div data-r style="display:flex;gap:8px;align-items:center"><input type="checkbox"><input type="text" placeholder="Réponse" style="flex:1"></div>').join('')
+      + '<p class="small" data-avis></p><button class="ghost" data-val>✅ Valider</button><button class="ghost" data-del>🗑️ Retirer la question</button>';
+    c.querySelector('[data-val]').onclick = async e => {
+      const x = e.currentTarget, avis = c.querySelector('[data-avis]'); x.disabled = true; avis.textContent = '🔄 Vérification…';
+      try {
+        const contenu = { question: c.querySelector('textarea').value, reponses: [...c.querySelectorAll('[data-r]')].map(r => ({ texte: r.children[1].value, cochee: r.children[0].checked })).filter(r => r.texte) };
+        const d = await iaJSON(`Vérifie cette question de quiz et ses réponses cochées. ${NIVEAUX} Réponds en JSON : {"correct":true,"categorie":"","niveau":"","remarque":""}`, JSON.stringify(contenu));
+        avis.textContent = `${d.correct ? '✅ Correcte' : '⚠️ À revoir'} · ${d.categorie} · ${d.niveau}${d.remarque ? ' — ' + d.remarque : ''}`;
+      } catch (err) { avis.textContent = err.message; }
+      x.disabled = false;
+    };
+    c.querySelector('textarea').value = qu.question || '';
+    c.querySelectorAll('[data-r]').forEach((r, i) => { r.children[0].checked = !!qu.answer?.includes(i); r.children[1].value = qu.options?.[i] ?? ''; });
+    c.dataset.expli = qu.explanation || '';
+    c.querySelector('[data-del]').onclick = () => c.remove();
+    liste.appendChild(c);
+  }
+  depart.forEach(ajouter); if (!depart.length) ajouter();
+  zone.querySelector('[data-plus]').onclick = () => ajouter();
+  zone.querySelector('[data-ia]').onclick = async e => {
+    const bouton = e.currentTarget, sujet = zone.querySelector('[data-sujet]').value.trim();
+    if (!sujet) return toast('Indique le sujet.');
+    bouton.disabled = true; bouton.textContent = '🔄 Génération…';
+    try {
+      const n = Number(zone.querySelector('[data-nb]').value) || 5;
+      const d = await iaJSON('Tu prépares des quiz en français. Si le sujet est trop court ou pas assez vaste pour ce nombre de questions, écris-le dans "remarque" et ne fais que les questions pertinentes. Réponds en JSON : {"remarque":"","questions":[{"question":"","options":["","","",""],"answer":[0],"explanation":""}]}', `${n} questions sur : ${sujet}`);
+      [...liste.children].filter(c => !c.querySelector('textarea').value.trim()).forEach(c => c.remove());
+      d.questions.forEach(ajouter);
+      if (d.remarque) await demander('🤖 ' + d.remarque);
+      toast('Relis les réponses avant de publier.');
+    } catch (x) { toast(x.message); }
+    bouton.disabled = false; bouton.textContent = '✨ Générer des questions';
+  };
+  return () => {
+    const out = [...liste.children].map((c, n) => {
+      const lignes = [...c.querySelectorAll('[data-r]')].map(r => [r.children[1].value.trim(), r.children[0].checked]).filter(x => x[0]);
+      const question = c.querySelector('textarea').value.trim(), answer = lignes.flatMap((x, i) => x[1] ? [i] : []);
+      if (!question || lignes.length < 2 || !answer.length) throw new Error(`Question ${n + 1} : texte, 2 réponses et 1 bonne réponse au minimum.`);
+      return { type: answer.length > 1 ? 'multi' : 'single', question, options: lignes.map(x => x[0]), answer, explanation: c.dataset.expli };
+    });
+    if (!out.length) throw new Error('Ajoute au moins une question.');
+    return out;
+  };
+}
+</script>
+<script>
+(function () {
+  const corriger = () => {
+    for (const label of document.querySelectorAll('label')) {
+      if (!label.textContent.startsWith('Nom (pour')) continue;
+      const nom = label.nextElementSibling?.matches('input') ? label.nextElementSibling : label.querySelector('input');
+      const boite = label.parentElement, mail = boite.querySelector('input[type=email]'), mdp = boite.querySelector('input[type=password]');
+      if (!nom || !mail) continue;
+      nom.autocomplete = 'name'; nom.name = 'name'; mail.autocomplete = 'username'; mail.name = 'email'; if (mdp) mdp.autocomplete = 'current-password';
+      if (nom.value.includes('@')) { if (!mail.value) mail.value = nom.value; nom.value = ''; }
+    }
+  };
+  ['input', 'change', 'focusin'].forEach(t => document.addEventListener(t, () => setTimeout(corriger, 50), true));
+  setInterval(corriger, 1000);
+})();
+</script>
+<style>
+#defiScreen,#pqScreen .wa-head{padding-top:calc(52px + env(safe-area-inset-top)) !important}
+#soldeFixe{width:auto;min-height:0;margin:0;position:fixed;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:9400;padding:5px 12px;border-radius:20px;background:var(--card);color:var(--text);border:1px solid var(--border);font-weight:700}
+.card[data-gq]{position:relative}
+.card[data-gq] > [data-gm]{position:absolute;top:8px;right:8px;width:44px !important;min-height:36px;margin:0;padding:0;float:none !important}
+.card[data-gq] > h3{padding-right:52px}
+</style>
+<script>
+(function () {
+  let pastille = null, lu = 0;
+  async function actualiser() {
+    const utile = window.sbUser && sbUser() && document.querySelector('#defiScreen,#pqScreen,#grpSolde');
+    if (!utile) { pastille?.remove(); pastille = null; lu = 0; return; }
+    if (!pastille) { pastille = document.createElement('button'); pastille.id = 'soldeFixe'; pastille.onclick = () => { window.pqOuvrir(); }; pastille.textContent = '🪙 …'; document.body.appendChild(pastille); }
+    if (Date.now() - lu < 5000) return;
+    lu = Date.now();
+    try {
+      const s = await sbRpc('pts_solde');
+      if (pastille) pastille.textContent = `${s.admin ? `🏷${s.badges ?? 0} · ` : ''}🪙${s.solde}`;
+    } catch (e) { if (pastille) pastille.textContent = '🪙 —'; }
+  }
+  setInterval(actualiser, 700);
+})();
+</script>
+<script>
+const CATS = ['Maternelle', 'Fondamental', 'Secondaire', 'Universitaire'], NIVS = ['Facile', 'Moyen', 'Difficile'];
+const NIVEAUX = `categorie = une valeur parmi ${CATS.join(', ')} ; niveau = une valeur parmi ${NIVS.join(', ')}.`;
+async function iaJSON(system, content) {
+  const t = await aiText({ system, messages: [{ role: 'user', content }], expectJson: true });
+  return JSON.parse(t.replace(/```json|```/g, ''));
+}
+async function classer(titre, questions) {
+  const d = await iaJSON(`Classe ce quiz. ${NIVEAUX} Réponds en JSON : {"categorie":"","niveau":""}`, JSON.stringify({ titre, questions: questions.slice(0, 15).map(x => x.question) }));
+  if (!CATS.includes(d.categorie) || !NIVS.includes(d.niveau)) throw new Error('L’assistant IA n’a pas pu classer le quiz, réessaie.');
+  return { categorie: d.categorie, niveau: d.niveau };
+}
+function choisir(titre, options, actuel) {
+  return new Promise(ok => {
+    const f = boite('<h3></h3>'), z = f.querySelector('.card'); f.querySelector('h3').textContent = titre;
+    const ajouter = (texte, valeur, classe) => {
+      const x = document.createElement('button'); x.className = classe; x.textContent = texte;
+      x.onclick = () => { f.remove(); ok(valeur); }; z.appendChild(x);
+    };
+    options.forEach(([v, t]) => ajouter(t, v, v === actuel ? 'primary' : 'ghost'));
+    ajouter('Annuler', null, 'ghost');
+  });
+}
+let audio;
+function son(notes) {
+  try {
+    audio ||= new AudioContext(); audio.resume();
+    notes.forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .13;
+      o.frequency.value = f; g.gain.setValueAtTime(.2, t); g.gain.exponentialRampToValueAtTime(.001, t + .25);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .25);
+    });
+  } catch (e) {}
+}
+// Toutes les listes déroulantes utilisent la fenêtre de l'application
+document.addEventListener('mousedown', e => { if (e.target.closest('select:not([multiple])')) e.preventDefault(); }, true);
+document.addEventListener('click', async e => {
+  const s = e.target.closest('select:not([multiple])'); if (!s || s.disabled) return;
+  e.preventDefault(); s.blur();
+  const titre = s.labels?.[0]?.firstChild?.textContent?.trim() || s.previousElementSibling?.textContent?.trim() || 'Choisir';
+  const v = await choisir(titre, [...s.options].filter(o => !o.disabled).map(o => [o.value, o.textContent]), s.value);
+  if (v === null || v === s.value) return;
+  s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true }));
+}, true);
+</script>
+<script>
+(function () {
+  const ECRANS = {
+    principal: ['👑 Paramètres admin principal', [['prix_groupe', 'Prix d’un groupe', 100], ['prix_publication', 'Publication d’un quiz sans récompense', 10], ['prix_essai', 'Prix d’un essai', 1], ['gain_createur', 'Gain du créateur par essai', 1], ['don_total_util', 'Partage mensuel maximum d’un utilisateur', 1000], ['don_pers_util', 'Maximum par personne (utilisateur)', 100]]],
+    admin: ['🛠️ Paramètres admin', [['quota_mensuel', 'Points mensuels d’un admin', 1000], ['don_total_admin', 'Partage mensuel maximum d’un admin', 100], ['don_pers_admin', 'Maximum par personne (admin)', 10], ['valeur_badge', 'Valeur d’un badge en points', 1000], ['joueurs_badge', 'Joueurs nécessaires pour un badge', 500]]],
+    securite: ['🔒 Paramètres de sécurité', [['bloquer_partage', 'Suspendre le partage de points'], ['bloquer_publication', 'Suspendre la publication et le financement de quiz'], ['bloquer_jeu', 'Suspendre les parties de quiz'], ['bloquer_groupes', 'Suspendre la création de groupes']]]
+  };
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-reg]'); if (!b) return;
+    const [titre, champs] = ECRANS[b.dataset.reg], bascule = b.dataset.reg === 'securite';
+    try {
+      const v = await sbRpc('reg_lire');
+      const f = boite(`<h3>${titre}</h3>` + champs.map(([k, t, d]) => bascule
+        ? `<label style="display:block"><input type="checkbox" name="${k}" ${v[k] ? 'checked' : ''}> ${t}</label>`
+        : `<label>${t}</label><input type="number" min="0" name="${k}" value="${v[k] ?? d}">`).join('')
+        + '<button class="primary" data-o>Enregistrer</button><button class="ghost" data-n>Fermer</button>');
+      f.querySelector('[data-n]').onclick = () => f.remove();
+      f.querySelector('[data-o]').onclick = async () => {
+        if (!await demander('Appliquer ces réglages à toute l’application ?')) return;
+        const p = Object.fromEntries([...f.querySelectorAll('input')].map(i => [i.name, bascule ? Number(i.checked) : Math.max(0, Math.floor(Number(i.value) || 0))]));
+        try { await sbRpc('reg_enregistrer', { p }); f.remove(); toast('Réglages enregistrés ✅'); } catch (x) { toast(x.message); }
+      };
+    } catch (x) { toast(x.message); }
+  });
+  // Classement du profil par catégories
+  new MutationObserver(() => {
+    const zone = document.getElementById('rankBox');
+    if (!zone || document.getElementById('rangCats')) return;
+    const barre = document.createElement('div'); barre.id = 'rangCats'; barre.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
+    let progression = null;
+    [['', '📈 Progression'], ['points', '🪙 Points'], ['quiz', '📝 Quiz'], ['creation', '🛠️ Création'], ['lecons', '📚 Leçons']].forEach(([cat, nom]) => {
+      const x = document.createElement('button'); x.className = 'ghost'; x.textContent = nom; x.style.cssText = 'width:auto;flex:1';
+      x.onclick = async () => {
+        progression ??= zone.innerHTML;
+        if (!cat) { zone.innerHTML = progression; return; }
+        zone.innerHTML = '<div class="tourne">🔄</div>';
+        try {
+          const l = await sbRpc('pts_classement', { p_cat: cat });
+          zone.innerHTML = `<h3>${nom}</h3>` + (l.map((r, i) => `<p><b>${i + 1}. ${esc(r.nom)}</b><br><span class="small">${esc(r.detail)}</span></p>`).join('') || '<p>Aucun résultat.</p>');
+        } catch (err) { zone.innerHTML = '<p>Classement indisponible.</p>'; }
+      };
+      barre.appendChild(x);
+    });
+    zone.before(barre);
+  }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
 </body>
