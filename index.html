@@ -817,7 +817,7 @@ async function aiText({ system, messages, image, expectJson }) {
 }
 
 async function geminiText(system, messages, image, expectJson, key) {
-  if (!key) throw new Error('Clé Gemini manquante (Réglages → Configuration Multi-IA).');
+  if (!key) throw new Error(window.sansCleIA());
 
   const contents = messages.map(m => ({
     role: m.role === 'assistant' ? 'model' : 'user',
@@ -5186,9 +5186,7 @@ document.addEventListener('click', (e) => {
     const noms = { Maternelle: T('Maternelle', 'Kindergarten', 'Preescolar'), Primaire: T('Primaire', 'Primary', 'Primaria'), Secondaire: T('Secondaire', 'Secondary', 'Secundaria'), Universitaire: T('Universitaire', 'University', 'Universidad') };
     choisir('🎓 ' + T('Quelle est ta catégorie ?', 'What is your category?', '¿Cuál es tu categoría?'), LEVELS.map(v => [v, noms[v]]), (v) => {
       state.settings.difficulty = v; state.settings.tone = v; save();
-      choisir('🎯 ' + T('Quel niveau de difficulté ?', 'Which difficulty?', '¿Qué dificultad?'),
-        [['Facile', T('Facile', 'Easy', 'Fácil')], ['Normal', 'Normal'], ['Difficile', T('Difficile', 'Hard', 'Difícil')]],
-        (d) => { state.settings.diff = d; save(); bienvenue(); });
+      state.settings.diff = state.settings.diff || 'Normal'; save(); bienvenue();
     });
   }
   function paillettes() {
@@ -5777,6 +5775,7 @@ function saisir(message) {
 }
 (function () {
   const attendre = ms => new Promise(r => setTimeout(r, ms));
+  window.mesInfos = mesInfos;
   async function mesInfos() {
     go('me'); await attendre(150);
     document.querySelector('#mePanel [data-onglet="profil"]')?.click(); await attendre(150);
@@ -5806,8 +5805,8 @@ function saisir(message) {
   }, 2500);
   // « Modifier mes infos » sous le + de la photo
   new MutationObserver(() => {
-    const plus = [...document.querySelectorAll('body > div button')].find(b => /^[+＋]$/.test(b.textContent.trim())
-      && b.parentElement.querySelector('img') && !b.parentElement.querySelector('[data-infos]'));
+    const vue = [...document.body.children].find(d => d.tagName === 'DIV' && d.querySelector('img') && !d.querySelector('[data-infos]') && [...d.querySelectorAll('button')].some(x => x.textContent.trim() === 'Fermer'));
+    const plus = vue && [...vue.querySelectorAll('button')].find(x => /^[+＋]$/.test(x.textContent.trim()));
     if (!plus) return;
     const x = document.createElement('button'); x.className = 'ghost'; x.dataset.infos = 1; x.textContent = '✏️ Modifier mes infos personnelles';
     x.onclick = () => { let f = plus; while (f.parentElement !== document.body) f = f.parentElement; f.remove(); mesInfos(); };
@@ -5894,11 +5893,14 @@ button .tourne i,p .tourne i{width:12px;height:12px}
     const d = state.draft, carte = b.dataset.auto === 'card';
     if (!d.content.trim() && !d.title.trim()) return toast('Écris d’abord le titre ou le contenu.');
     try {
-      const r = await avecPoints(IA(carte ? 'Crée une flashcard nouvelle sur cette leçon. {"front":"","back":""}' : 'Crée une question nouvelle à 4 options sur cette leçon. {"question":"","options":["","","",""],"answer":[0],"explanation":""}',
+      const ref = d.questions.find(q => !String(q.question || '').trim()) || d.questions[d.questions.length - 1];
+      const kind = ref?.kind || ref?.type || 'single';
+      const forme = { single: 'à 4 options, une seule bonne réponse', multi: 'à 4 options, au moins deux bonnes réponses', truefalse: 'vrai ou faux (options ["Vrai","Faux"])', text: 'à réponse écrite (sans options, remplir reponse)', draw: 'demandant un schéma à tracer (sans options, décrire le schéma attendu dans reponse)' }[kind];
+      const r = await avecPoints(IA(carte ? 'Crée une flashcard nouvelle sur cette leçon. {"front":"","back":""}' : 'Crée une question nouvelle ' + forme + ' sur cette leçon. {"question":"","options":[],"answer":[],"reponse":"","explanation":""}',
         JSON.stringify({ titre: d.title, contenu: d.content, deja: carte ? d.cards : d.questions.map(q => q.question) })));
       const liste = carte ? d.cards : d.questions;
       const vide = liste.findIndex(x => !String((carte ? x.front : x.question) || '').trim());
-      const neuf = carte ? { front: r.front || '', back: r.back || '' } : { ...blankQuestion(), question: r.question || '', options: r.options || [], answer: r.answer || [], explanation: r.explanation || '', type: r.answer?.length > 1 ? 'multi' : 'single' };
+      const neuf = carte ? { front: r.front || '', back: r.back || '' } : { ...blankQuestion(), question: r.question || '', options: r.options || [], answer: r.answer || [], explanation: r.explanation || '', kind, type: kind === 'truefalse' ? 'single' : kind, reponse: r.reponse || '' };
       if (vide >= 0) liste[vide] = neuf; else liste.push(neuf);
       renderEditForm();
     } catch (x) { toast(x.message); }
@@ -5986,5 +5988,103 @@ button .tourne i,p .tourne i{width:12px;height:12px}
 .content li{font-size:.95em;margin:4px 0}
 [data-act="save-lesson"]{position:sticky;bottom:8px;z-index:5}
 </style>
+<style>
+#loading,.sheet:has(>div>.tourne:only-child),.sheet:has(>div>div>.tourne:only-child){background:transparent!important;backdrop-filter:none!important}
+.sheet>div:has(>.tourne:only-child),.sheet>div:has(>div>.tourne:only-child),.sheet>div>div:has(>.tourne:only-child),.card:has(>.tourne:only-child),.card:has(>p>.tourne:only-child){background:transparent!important;border:0!important;box-shadow:none!important}
+#loadingText{font-size:0}
+</style>
+<script>
+(function(){
+const $1=(s,r=document)=>r.querySelector(s), moi=()=>window.sbUser&&sbUser();
+const lire=(k,v)=>{try{return JSON.parse(localStorage.getItem(k))??v}catch(e){return v}};
+const ecrire=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const feuille=h=>{const f=document.createElement('div');f.className='sheet';f.style.zIndex=900;f.innerHTML=`<div>${h}<button class="ghost" data-x-f>Fermer</button></div>`;f.onclick=e=>{if(e.target===f||e.target.closest('[data-x-f]'))f.remove()};document.body.appendChild(f);return f};
+
+// IA sans clé : connexion, puis modification du profil
+window.sansCleIA=()=>{
+  if(!moi()){sessionStorage.setItem('versProfil','1');setTimeout(()=>{go('me');setTimeout(()=>$1('#mePanel [data-login]')?.click(),250)},50);return 'Connectez-vous pour utiliser les services IA.'}
+  setTimeout(()=>window.mesInfos?.(),50);return 'Ajoutez une clé IA pour utiliser les services IA.';
+};
+
+// Missions
+const DEF=[['lecons',50,0,1,1,'Créer et terminer 50 leçons'],['quiz',200,0,1,1,'Terminer 200 quiz'],['serie',10,0,2,1,'10 quiz consécutifs réussis du premier coup'],['Facile',100,0,1,1,'Terminer 100 quiz faciles'],['Normal',50,0,1,1,'Terminer 50 quiz moyens'],['Difficile',20,0,1,1,'Terminer 20 quiz difficiles'],['quiz',5,5,0,0,'Terminer 5 quiz'],['quiz',25,15,0,0,'Terminer 25 quiz'],['lecons',5,10,0,0,'Terminer 5 leçons différentes']]
+ .map((m,i)=>({id:'base'+i,type:m[0],objectif:m[1],points:m[2],badges:m[3],cachee:!!m[4],titre:m[5],actif:true}));
+const TYPES={quiz:'Quiz terminés',lecons:'Leçons différentes terminées',serie:'Réussites consécutives au 1er essai',Facile:'Quiz faciles',Normal:'Quiz moyens',Difficile:'Quiz difficiles'};
+const note=window.noteQuiz;
+window.noteQuiz=r=>{const l=getLesson(r.lessonId)||{};addProgress([{d:Date.now(),id:r.lessonId,c:r.correct,t:r.total,p:r.points||0,m:r.max||0,f:!!r.premier,df:l.diff||state.settings.diff||'Normal'}])};
+function avance(m){const h=getProgress();
+  if(m.type==='quiz')return h.length;
+  if(m.type==='lecons')return new Set(h.map(x=>x.id)).size;
+  if(m.type==='serie'){let n=0,max=0;h.forEach(x=>{n=x.f&&x.c/x.t>=.8?n+1:0;max=Math.max(max,n)});return max}
+  return h.filter(x=>x.df===m.type).length}
+async function charger(){
+  try{const r=await sbRpc('missions_liste');return {l:r.missions,pris:r.reclamees,serveur:true}}
+  catch(e){return {l:DEF,pris:lire('mis_pris_'+(moi()?.id||'local'),[]),serveur:false}}}
+
+async function progression(box){
+  const d=await charger(), vis=d.l.filter(m=>m.actif);
+  const ligne=m=>{const n=Math.min(avance(m),m.objectif),fait=d.pris.includes(m.id);
+    return `<p><b>${esc(m.titre)}</b><br>${n} / ${m.objectif} · ${m.points?m.points+' pts ':''}${m.badges?'🏅 '+m.badges:''}<progress style="width:100%" value="${n}" max="${m.objectif}"></progress>${fait?'✅ Réclamée':n>=m.objectif?`<button class="primary" data-rec="${m.id}">Réclamer</button>`:''}</p>`};
+  const cach=vis.filter(m=>m.cachee&&(d.pris.includes(m.id)||avance(m)>=m.objectif));
+  const badges=vis.filter(m=>d.pris.includes(m.id)).reduce((n,m)=>n+m.badges,0);
+  box.innerHTML=`<h3>🎯 Missions</h3>${vis.filter(m=>!m.cachee).map(ligne).join('')||'<p>Aucune mission.</p>'}<h3>🕵️ Missions cachées · 🏅 ${badges}</h3>${cach.map(ligne).join('')||'<p>Terminez des missions secrètes pour les découvrir.</p>'}`;
+  box.onclick=async e=>{const b=e.target.closest('[data-rec]');if(!b)return;b.disabled=true;
+    try{if(d.serveur)await sbRpc('mission_reclamer',{p_id:b.dataset.rec});else ecrire('mis_pris_'+(moi()?.id||'local'),[...d.pris,b.dataset.rec]);
+      toast('Récompense enregistrée ✅');progression(box)}catch(x){toast(x.message);b.disabled=false}};
+}
+
+// Administration (niveau 3)
+let niveau=null;
+async function monNiveau(){const me=await sbRpc('admin_moi');if(!me.admin)return 0;if(me.principal)return 5;return (await sbRpc('admin_niveaux_liste'))[moi().id]||3}
+async function gestion(){
+  if(await monNiveau()<3)return toast('Autorisation de niveau 3 requise.');
+  const d=await charger();
+  if(!d.serveur)return toast('Exécutez d’abord missions.sql dans Supabase.',5000);
+  const f=feuille(`<h3>🎯 Gestion des missions</h3>${d.l.map(m=>`<button class="ghost" data-ed="${m.id}">${m.cachee?'🕵️':'👁️'} ${esc(m.titre)}${m.actif?'':' (inactive)'}</button>`).join('')}
+  <h4 id="mTitre">Nouvelle mission</h4><input id="mT" placeholder="Titre">
+  <select id="mY">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
+  <label>Objectif</label><input id="mO" type="number" min="1" value="10">
+  <label>Points</label><input id="mP" type="number" min="0" value="5">
+  <label>Badges (facultatif)</label><input id="mB" type="number" min="0" value="0">
+  <label><input type="checkbox" id="mC"> Cachée</label><label><input type="checkbox" id="mA" checked> Active</label>
+  <button class="primary" data-ok>💾 Enregistrer</button>
+  <input id="mI" placeholder="Décrivez la mission à l’assistant"><button class="ghost" data-ia>✨ Assistant IA</button>`);
+  let id=null;const q=s=>$1(s,f);
+  const remplir=m=>{q('#mT').value=m.titre||'';q('#mY').value=TYPES[m.type]?m.type:'quiz';q('#mO').value=m.objectif||10;q('#mP').value=m.points||0;q('#mB').value=m.badges||0;q('#mC').checked=!!m.cachee;q('#mA').checked=m.actif!==false};
+  f.addEventListener('click',async e=>{try{
+    const ed=e.target.closest('[data-ed]');
+    if(ed){id=ed.dataset.ed;remplir(d.l.find(m=>m.id===id));q('#mTitre').textContent='Modifier la mission'}
+    if(e.target.closest('[data-ia]')){remplir(await iaJSON('Propose une mission de quiz. JSON : {"titre":"","type":"'+Object.keys(TYPES).join('|')+'","objectif":0,"points":0,"badges":0,"cachee":false}',q('#mI').value||'Une mission motivante'));toast('Vérifiez puis enregistrez.')}
+    if(e.target.closest('[data-ok]')){const titre=q('#mT').value.trim();if(!titre)return toast('Ajoutez un titre.');
+      await sbRpc('mission_enregistrer',{p:{id,titre,type:q('#mY').value,objectif:+q('#mO').value,points:+q('#mP').value,badges:+q('#mB').value,cachee:q('#mC').checked,actif:q('#mA').checked}});
+      f.remove();toast('Mission enregistrée ✅');gestion()}
+  }catch(x){toast(x.message)}});
+}
+
+// Vérification IA : sujet, questions, cartes
+document.addEventListener('click',async e=>{
+  if(e.target.closest('[data-mis]'))return gestion().catch(x=>toast(x.message));
+  const b=e.target.closest('[data-chk]');if(!b||!state.draft)return;
+  const d=state.draft,k=b.dataset.chk,v={s:{titre:d.title,matiere:d.subject,contenu:d.content},q:d.questions,c:d.cards}[k];
+  showLoading('');
+  try{const r=await iaJSON('Vérifie '+({s:'ce sujet de leçon',q:'ces questions et leurs réponses',c:'ces flashcards'})[k]+' : erreurs, ambiguïtés, niveau. Réponds en JSON : {"remarques":["..."]}',JSON.stringify(v));
+    feuille(`<h3>🔍 Vérification</h3>${(r.remarques||[]).map(t=>`<p>• ${esc(String(t))}</p>`).join('')||'<p>✅ Aucune erreur détectée.</p>'}`)}
+  catch(x){toast(x.message)}finally{hideLoading()}
+});
+
+const bouton=(k,t)=>`<button type="button" class="ghost" data-chk="${k}">🔍 Vérifier ${t}</button>`;
+let attente=false;
+new MutationObserver(()=>{
+  const c=$1('#main [data-auto="card"]'),q=$1('#main [data-auto="question"]'),t=$1('#main textarea');
+  if(q&&!$1('[data-chk="q"]'))q.insertAdjacentHTML('afterend',bouton('q','les questions'));
+  if(c&&!$1('[data-chk="c"]'))c.insertAdjacentHTML('afterend',bouton('c','les cartes'));
+  if(q&&t&&!$1('[data-chk="s"]'))t.insertAdjacentHTML('afterend',bouton('s','le sujet'));
+  const p=$1('#mePanel [data-onglet="progres"].actif');
+  if(p&&!$1('#misBox')){const x=document.createElement('div');x.className='card';x.id='misBox';x.innerHTML='<span class="tourne">🔄</span>';$1('#mePanel').firstElementChild.appendChild(x);progression(x)}
+  const a=$1('[data-adm="forfaits"]');
+  if(a&&!$1('[data-mis]')&&!attente){attente=true;(niveau===null?monNiveau():Promise.resolve(niveau)).then(n=>{niveau=n;if(n>=3&&a.isConnected&&!$1('[data-mis]'))a.insertAdjacentHTML('afterend','<button class="ghost" data-mis>🎯 Gestion des missions</button>')}).catch(()=>{}).finally(()=>attente=false)}
+}).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body>
 </html>
