@@ -765,16 +765,17 @@ function renderContent(text) {
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) { if (inList) { html += '</ul>'; inList = false; } continue; }
-    if (line.startsWith('## ')) {
-      if (inList) { html += '</ul>'; inList = false; }
-      html += `<h4>${esc(line.slice(3))}</h4>`;
-    } else if (line.startsWith('### ')) {
-      if (inList) { html += '</ul>'; inList = false; }
-      html += `<h4>${esc(line.slice(4))}</h4>`;
-    } else if (/^[-•*]\s+/.test(line)) {
-      if (!inList) { html += '<ul>'; inList = true; }
-      html += `<li>${esc(line.replace(/^[-•*]\s+/, ''))}</li>`;
-    } else {
+    let m;
+if ((m = line.match(/^(###|\*\*\*)\s*(.*?)\s*(?:###|\*\*\*)?$/))) {
+if (inList) { html += '</ul>'; inList = false; }
+html += `<h3>${esc(m[2])}</h3>`;
+} else if ((m = line.match(/^(?:##|\*\*)\s*(.*?)\s*(?:\*\*)?$/) || line.match(/^(\d+\).*)$/))) {
+if (inList) { html += '</ul>'; inList = false; }
+html += `<h4>${esc(m[1])}</h4>`;
+} else if ((m = line.match(/^(?:[#*•-]\s*|\d+-\s*)(.*)$/))) {
+if (!inList) { html += '<ul>'; inList = true; }
+html += `<li>${esc(m[1])}</li>`;
+} else {
       if (inList) { html += '</ul>'; inList = false; }
       html += `<p>${esc(line)}</p>`;
     }
@@ -1167,8 +1168,8 @@ function renderLesson(id) {
     </div>
     <div class="row-actions">
       <button class="fab-listen" data-act="listen" title="Écouter ou arrêter la leçon" aria-label="Écouter ou arrêter la leçon">🔊</button>
-      <button class="ghost" data-act="cards" data-id="${l.id}">🃏 Flashcards (${l.cards?.length || 0})</button>
-      <button class="ghost" data-act="explain-lesson" data-id="${l.id}">💬 Expliquer avec l'IA</button>
+      <button class="fab-listen f2" data-act="explain-lesson" data-id="${l.id}" aria-label="Expliquer avec l'IA">💬</button>
+<button class="fab-listen f3" data-act="cards" data-id="${l.id}" aria-label="Flashcards">🃏</button>
       ${l.questions?.length
         ? `<button class="primary" data-act="start-quiz" data-id="${l.id}">▶️ Lancer le quiz (${l.questions.length} questions)</button>`
         : `<div class="empty">Aucune question dans cette leçon. Ajoute-en via l'Éditeur.</div>`}
@@ -1241,8 +1242,12 @@ function renderQuiz() {
   const ok = answered && qz.selected.length === q.answer.length && qz.selected.every(s => q.answer.includes(s));
   const pct = Math.round((qz.index / qz.questions.length) * 100);
 
-  $('#main').innerHTML = `
-    <div class="quiz-top">
+  if (q.type === 'text' || q.type === 'draw') {
+$('#main').innerHTML = `<div class="card"><div class="q-badge">${q.type === 'draw' ? '📷 Schéma' : '✍️ Réponse écrite'} · ${qz.index + 1} / ${qz.questions.length}</div><div class="q-text">${esc(q.question)}</div>${window.zoneLibre(q, qz)}</div>`;
+return;
+}
+$('#main').innerHTML = `
+<div class="quiz-top">
       <div class="progress"><div class="bar" style="width:${pct}%"></div></div>
       <div class="quiz-count">Question ${qz.index + 1} / ${qz.questions.length}</div>
     </div>
@@ -1505,11 +1510,8 @@ function renderEditForm() {
       <input data-f="title" value="${esc(d.title)}" placeholder="Ex : La photosynthèse">
       <label>Matière</label>
       <input data-f="subject" value="${esc(d.subject)}" placeholder="Ex : SVT, Mathématiques…">
-      <label>Niveau</label>
-      <select data-f="niveau">${LEVELS.map(v => `<option ${d.niveau === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
-      <label>Difficulté</label>
-      <select data-f="diff">${DIFFS.map(v => `<option ${d.diff === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
-      <label>Contenu (utilise « ## » pour les titres et « - » pour les puces)</label>
+      <label>Contenu</label>
+<p class="muted small">Grand point : ### ou *** · Moyen : ##, ** ou 1) · Petit : #, *, - ou 1-</p>
       <textarea data-f="content" rows="9" placeholder="## Définition&#10;Le texte…&#10;- point 1&#10;- point 2">${esc(d.content)}</textarea>
     </div>
 
@@ -1525,6 +1527,7 @@ function renderEditForm() {
           <input data-f="card-back" data-i="${i}" value="${esc(c.back)}" placeholder="Verso (définition / réponse)">
         </div>`).join('')}
       <button class="ghost" data-act="add-card">＋ Ajouter une carte</button>
+<button class="ghost" data-auto="card">✨ Ajout automatique par IA</button>
     </div>
 
     <div class="card">
@@ -1535,20 +1538,21 @@ function renderEditForm() {
             <span class="tag">Question ${qi + 1}</span>
             <button class="mini-btn danger" data-act="del-question" data-i="${qi}">✕</button>
           </div>
-          <select data-f="q-type" data-i="${qi}">
-            <option value="single" ${q.type === 'single' ? 'selected' : ''}>Choix unique</option>
-            <option value="multi" ${q.type === 'multi' ? 'selected' : ''}>Choix multiples</option>
-          </select>
+          <select data-kind="${qi}">${[['single', '🔘 Choix unique'], ['multi', '☑️ Choix multiples'], ['truefalse', '⚖️ Vrai ou faux'], ['text', '✍️ Réponse à écrire'], ['draw', '📷 Schéma à tracer']].map(([v, n]) => `<option value="${v}" ${(q.kind || q.type) === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
           <textarea data-f="q-question" data-i="${qi}" rows="2" placeholder="Intitulé de la question">${esc(q.question)}</textarea>
           ${q.options.map((o, oi) => `
             <div class="opt-edit">
               <input type="checkbox" data-f="q-answer" data-i="${qi}" data-o="${oi}" ${q.answer.includes(oi) ? 'checked' : ''}>
               <input data-f="q-option" data-i="${qi}" data-o="${oi}" value="${esc(o)}" placeholder="Option ${LETTERS[oi] || oi + 1}">
-            </div>`).join('')}
-          <button class="mini-btn" data-act="add-option" data-i="${qi}">＋ option</button>
-          <textarea data-f="q-expl" data-i="${qi}" rows="2" placeholder="Explication affichée après la réponse">${esc(q.explanation || '')}</textarea>
+${q.options.length > 4 ? `<button class="mini-btn danger" data-retirer="${qi}:${oi}" aria-label="Retirer l’option">✕</button>` : ''}
+</div>`).join('')}
+          ${q.type === 'text' || q.type === 'draw'
+? `<textarea data-rep="${qi}" rows="2" placeholder="${q.type === 'draw' ? 'Décris le schéma attendu (éléments, légendes)' : 'Réponse attendue'}">${esc(q.reponse || '')}</textarea>`
+: q.kind === 'truefalse' ? '' : `<button class="mini-btn" data-act="add-option" data-i="${qi}">＋ option</button>`}
+<textarea data-f="q-expl" data-i="${qi}" rows="2" placeholder="Explication affichée après la réponse">${esc(q.explanation || '')}</textarea>
         </div>`).join('')}
       <button class="ghost" data-act="add-question">＋ Ajouter une question</button>
+<button class="ghost" data-auto="question">✨ Ajout automatique par IA</button>
     </div>
 
     <div class="row-actions">
@@ -1576,7 +1580,11 @@ function saveDraft() {
     q.options.forEach((o, idx) => {
       if (String(o || '').trim()) kept.push({ o: String(o).trim(), oldIdx: idx });
     });
-    if (kept.length < 2) continue;
+    if (q.type === 'text' || q.type === 'draw') {
+if (String(q.reponse || '').trim()) questions.push({ id: q.id || uid(), type: q.type, kind: q.type, question: String(q.question).trim(), options: [], answer: [], reponse: q.reponse.trim(), explanation: String(q.explanation || '').trim() });
+continue;
+}
+if (kept.length < 2) continue;
 
     const map = {};
     kept.forEach((k, newIdx) => { map[k.oldIdx] = newIdx; });
@@ -1589,7 +1597,8 @@ function saveDraft() {
 
     questions.push({
       id: q.id || uid(),
-      type,
+type,
+kind: q.kind,
       question: String(q.question).trim(),
       options: kept.map(k => k.o),
       answer,
@@ -1766,7 +1775,7 @@ function cleanLesson(l) {
     id: uid(), niveau: l.niveau, diff: l.diff, title: t(l.title) || 'Leçon', subject: t(l.subject), content: t(l.content),
     cards: list(l.cards).map(c => ({ front: t(c.front), back: t(c.back) })),
     questions: list(l.questions).map(q => ({
-      type: q.type === 'multi' ? 'multi' : 'single', question: t(q.question),
+      type: ['multi', 'text', 'draw'].includes(q.type) ? q.type : 'single', kind: q.kind, reponse: t(q.reponse), question: t(q.question),
       options: Array.isArray(q.options) ? q.options.map(t) : [],
       answer: Array.isArray(q.answer) ? q.answer.filter(Number.isInteger) : [], explanation: t(q.explanation)
     }))
@@ -2185,7 +2194,7 @@ document.addEventListener('click', (e) => {
     }
 
     case 'save-lesson':
-      saveDraft();
+window.verifierLecon();
       break;
 
     case 'cancel-edit':
@@ -3170,7 +3179,7 @@ document.addEventListener('keydown', (e) => {
           '<div class="mini"><button class="ghost" data-me="save">✅ Enregistrer</button><button class="ghost" data-me="cancel">Annuler</button></div>'
         : champs.map(([k, l]) => `<p><span class="muted small">${l}</span><br>${esc(d[k] || 'Non renseigné')}</p>`).join('') +
           '<button class="ghost" data-me="edit" hidden></button>'}
-        <p class="muted small">Privé par défaut (voir Confidentialité). Ne publie ni adresse ni téléphone.</p></div>
+        <p class="muted small">Privé par défaut (voir Confidentialité). Les administrateurs autorisés peuvent les voir, même privées. Ne publie ni adresse ni téléphone.</p></div>
         `,
       param: () => `<div class="row-actions menu">${reglages.map(([id, l]) => `<button class="ghost" style="text-align:left" data-psec="${id}">${l}</button>`).join('')}</div>`,
       progres: () => `<div class="prog">${progressHTML()}</div>`,
@@ -3364,6 +3373,7 @@ document.addEventListener('keydown', (e) => {
     const select = (k, label, opts) => `<label>${label}</label><select data-look="${k}">${opts.map(([v, t]) => `<option value="${v}" ${String(look[k]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
     const box = (k, label) => `<p><label><input type="checkbox" data-look="${k}" ${look[k] ? 'checked' : ''}> ${label}</label></p>`;
     return `<h3>✨ Personnalisation avancée</h3>
+    <button type="button" class="ghost" data-tuto>🎓 Revoir le tutoriel</button>
       ${select('font', 'Police', Object.entries(FONTS))}
       ${select('line', 'Espacement des lignes', [['', 'Normal'], [1.8, 'Aéré'], [2.2, 'Très aéré']])}
       ${select('rate', 'Vitesse de lecture audio', [[0.7, 'Lente'], [0.95, 'Normale'], [1.2, 'Rapide'], [1.5, 'Très rapide']])}
@@ -4470,11 +4480,11 @@ async function iaLecon(mode) {
   toast('✨ L’IA travaille…', 6000);
   try {
     const avant = JSON.stringify(draft);
-    const r = extractJSON(String(await aiText({
-      system: 'Tu rédiges des leçons en français. Réponds uniquement en JSON : {"title":"","subject":"","content":"texte avec ## titres et - puces","cards":[{"front":"","back":""}],"questions":[{"type":"single ou multi","question":"","options":["",""],"answer":[0],"explanation":""}]}. answer contient les numéros des bonnes options, à partir de 0. Pour une modification, renvoie la leçon entière et garde ce qui n’est pas à changer.',
+    const r = extractJSON(String(await window.avecPoints(aiText({
+system: 'Tu rédiges des leçons en français. Réponds uniquement en JSON : {"title":"","subject":"","content":"texte avec ## titres et - puces","cards":[{"front":"","back":""}],"questions":[{"type":"single ou multi","question":"","options":["",""],"answer":[0],"explanation":""}]}. answer contient les numéros des bonnes options, à partir de 0. Pour une modification, renvoie la leçon entière et garde ce qui n’est pas à changer.',
       messages: [{ role: 'user', content: modif ? 'Leçon : ' + avant + '\n\nModification demandée : ' + demande : 'Crée une leçon avec flashcards et quiz sur : ' + demande }],
       expectJson: true
-    })));
+}))));
     if (!r.title || !r.content || !Array.isArray(r.cards) || !Array.isArray(r.questions)) throw new Error('Réponse incomplète, réessaie.');
     if (modif && (state.draft !== draft || JSON.stringify(draft) !== avant)) throw new Error('La leçon a changé pendant le travail de l’IA : relance la demande.');
     localStorage.removeItem('mescours_brouillon');
@@ -5580,7 +5590,7 @@ function editeurQuestions(zone, depart) {
       + [0, 1, 2, 3, 4, 5].slice(0, Math.max(4, qu.options?.length || 0)).map(() => '<div data-r style="display:flex;gap:8px;align-items:center"><input type="checkbox"><input type="text" placeholder="Réponse" style="flex:1"></div>').join('')
       + '<p class="small" data-avis></p><button class="ghost" data-val>🔍 Vérifier</button><button class="ghost" data-del>🗑️ Retirer la question</button>';
     c.querySelector('[data-val]').onclick = async e => {
-      const x = e.currentTarget, avis = c.querySelector('[data-avis]'); x.disabled = true; avis.textContent = '🔄 Vérification…';
+      const x = e.currentTarget, avis = c.querySelector('[data-avis]'); x.disabled = true; avis.innerHTML = '<span class="tourne"></span>';
       try {
         const contenu = { question: c.querySelector('textarea').value, reponses: [...c.querySelectorAll('[data-r]')].map(r => ({ texte: r.children[1].value, cochee: r.children[0].checked })).filter(r => r.texte) };
         const d = await iaJSON(`Vérifie cette question de quiz et ses réponses cochées. ${NIVEAUX} Réponds en JSON : {"correct":true,"categorie":"","niveau":"","remarque":""}`, JSON.stringify(contenu));
@@ -5601,7 +5611,7 @@ function editeurQuestions(zone, depart) {
   zone.querySelector('[data-iaq]').onclick = async e => {
     const bouton = e.currentTarget, sujet = zone.querySelector('[data-sujet]').value.trim();
     if (!sujet) return toast('Indique le sujet.');
-    bouton.disabled = true; bouton.textContent = '🔄 Génération…';
+    bouton.disabled = true; bouton.innerHTML = '<span class="tourne"></span>';
     try {
       const n = Number(zone.querySelector('[data-nb]').value) || 5;
       const d = await iaJSON('Tu prépares des quiz en français. Si le sujet est trop court ou pas assez vaste pour ce nombre de questions, écris-le dans "remarque" et ne fais que les questions pertinentes. Réponds en JSON : {"remarque":"","questions":[{"question":"","options":["","","",""],"answer":[0],"explanation":""}]}', `${n} questions sur : ${sujet}`);
@@ -5805,5 +5815,176 @@ function saisir(message) {
   }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
+<style>
+.tourne{display:flex!important;align-items:center;justify-content:center;gap:14px;width:max-content!important;margin:30vh auto;font-size:0;animation:none!important;padding-top:36px}
+button .tourne,p .tourne{margin:0 auto;padding-top:18px;gap:7px}
+.spinner{display:none!important}
+.tourne i{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#FFE87C,#D4AF37 60%,#996515);animation:saut 1.6s infinite ease-in-out}
+button .tourne i,p .tourne i{width:12px;height:12px}
+.tourne i:nth-child(1){animation-name:saut-haut}
+.tourne i:nth-child(2){animation-delay:.2s}
+.tourne i:nth-child(3){animation-delay:.4s}
+@keyframes saut-haut{0%,40%,100%{transform:translateY(0)}20%{transform:translateY(-35px)}}
+@keyframes saut{0%,40%,100%{transform:translateY(0)}20%{transform:translateY(-18px)}}
+</style>
+<script>
+(function () {
+  const points = () => {
+    document.querySelectorAll('.spinner').forEach(x => x.className = 'tourne');
+    document.querySelectorAll('.tourne').forEach(x => { if (x.childElementCount !== 3) x.innerHTML = '<i></i><i></i><i></i>'; });
+  };
+  new MutationObserver(points).observe(document.body, { childList: true, subtree: true });
+  points();
+  const PAS = [
+    ['👋 Bienvenue', 'Ce guide présente les fonctions principales. Tu peux le passer et le revoir dans Paramètres.'],
+    ['📚 Mes Cours', 'Tes leçons, leurs questions et leurs cartes. Le bouton + ajoute une leçon, la loupe en cherche une.'],
+    ['📷 Scanner / IA', 'Crée une leçon à partir d’une photo, d’un document ou d’un sujet.'],
+    ['💬 Tuteur Chat', 'Pose tes questions à l’assistant.'],
+    ['👥 Social', 'Ajoute des amis, discute, rejoins des groupes, lis les annonces et ouvre les quiz en ligne.'],
+    ['🌐 Quiz en ligne', 'Joue, note et mets en favori des quiz, crée les tiens, propose des projets et consulte les classements.'],
+    ['🪙 Points', 'Touche ton solde pour voir l’historique, envoyer des points et convertir tes badges.'],
+    ['👤 Profil', 'Touche ta photo : compte, informations personnelles, paramètres, progression et classements.']
+  ];
+  function tutoriel(n = 0) {
+    const f = boite(`<h3>${PAS[n][0]}</h3><p>${PAS[n][1]}</p><p class="small">${n + 1} / ${PAS.length}</p><button class="primary" data-s>${n + 1 < PAS.length ? 'Suivant' : 'Terminer'}</button><button class="ghost" data-p>Passer</button>`);
+    f.dataset.tutoriel = 1;
+    const fin = () => { f.remove(); localStorage.setItem('tutoVu', '1'); };
+    f.querySelector('[data-p]').onclick = fin;
+    f.querySelector('[data-s]').onclick = () => { if (n + 1 < PAS.length) { f.remove(); tutoriel(n + 1); } else fin(); };
+  }
+  document.addEventListener('click', e => { if (e.target.closest('[data-tuto]')) tutoriel(); });
+  // première utilisation : on attend qu'aucune autre fenêtre ne soit ouverte
+  if (!localStorage.getItem('tutoVu')) {
+    const attente = setInterval(() => {
+      if (document.querySelector('.sheet,#me_nom')) return;
+      clearInterval(attente); tutoriel();
+    }, 3000);
+  }
+})();
+</script>
+<style>#rankBox p,#rankBox b,#pqScreen p,#pqScreen b{white-space:pre-line}</style>
+<script>
+(function () {
+  const IA = async (system, content, image) => extractJSON(String(await aiText({ system: system + ' Réponds uniquement en JSON.', messages: [{ role: 'user', content }], image, expectJson: true })));
+  window.avecPoints = async (p) => {
+    const f = boite('<div class="tourne"></div>');
+    try { return await p; } finally { f.remove(); }
+  };
+  // Vérification avant enregistrement
+  window.verifierLecon = async () => {
+    const d = state.draft; if (!d || !d.title.trim()) return saveDraft();
+    try {
+      const r = await avecPoints(IA(`Vérifie cette leçon (contenu, cartes, questions, réponses justes). Signale seulement les erreurs réelles. {"erreurs":[""],"niveau":"${LEVELS.join('|')}","difficulte":"${DIFFS.join('|')}"}`,
+        JSON.stringify({ titre: d.title, matiere: d.subject, contenu: d.content, cartes: d.cards, questions: d.questions })));
+      if (!Array.isArray(r.erreurs)) throw new Error('Réponse illisible');
+      if (r.erreurs.length) {
+        const f = boite('<h3>⚠️ Leçon non enregistrée</h3><div data-l></div><button class="primary" data-n>Corriger</button>');
+        f.querySelector('[data-l]').replaceChildren(...r.erreurs.map(t => Object.assign(document.createElement('p'), { textContent: '• ' + t })));
+        f.querySelector('[data-n]').onclick = () => f.remove();
+        return;
+      }
+      if (LEVELS.includes(r.niveau)) d.niveau = r.niveau;
+      if (DIFFS.includes(r.difficulte)) d.diff = r.difficulte;
+    } catch (e) { if (!await demander('Vérification par l’IA impossible. Enregistrer sans vérifier ?')) return; }
+    saveDraft();
+  };
+  // Ajout automatique d’une carte ou d’une question
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-auto]'); if (!b || !state.draft) return;
+    const d = state.draft, carte = b.dataset.auto === 'card';
+    if (!d.content.trim() && !d.title.trim()) return toast('Écris d’abord le titre ou le contenu.');
+    try {
+      const r = await avecPoints(IA(carte ? 'Crée une flashcard nouvelle sur cette leçon. {"front":"","back":""}' : 'Crée une question nouvelle à 4 options sur cette leçon. {"question":"","options":["","","",""],"answer":[0],"explanation":""}',
+        JSON.stringify({ titre: d.title, contenu: d.content, deja: carte ? d.cards : d.questions.map(q => q.question) })));
+      const liste = carte ? d.cards : d.questions;
+      const vide = liste.findIndex(x => !String((carte ? x.front : x.question) || '').trim());
+      const neuf = carte ? { front: r.front || '', back: r.back || '' } : { ...blankQuestion(), question: r.question || '', options: r.options || [], answer: r.answer || [], explanation: r.explanation || '', type: r.answer?.length > 1 ? 'multi' : 'single' };
+      if (vide >= 0) liste[vide] = neuf; else liste.push(neuf);
+      renderEditForm();
+    } catch (x) { toast(x.message); }
+  });
+  // Types de question et options
+  document.addEventListener('change', async e => {
+    const x = e.target;
+    if (x.matches('[data-kind]')) {
+      const q = state.draft.questions[x.dataset.kind], k = x.value;
+      q.kind = k;
+      q.type = k === 'truefalse' ? 'single' : k;
+      if (k === 'truefalse') { q.options = ['Vrai', 'Faux']; q.answer = [0]; }
+      else if (k === 'text' || k === 'draw') { q.options = []; q.answer = []; }
+      else { while (q.options.length < 4) q.options.push(''); }
+      renderEditForm();
+    }
+    if (x.matches('[data-rep]')) state.draft.questions[x.dataset.rep].reponse = x.value;
+    // réponse dessinée : photo analysée par l’IA
+    if (x.matches('[data-photo]') && x.files[0]) {
+      const img = new Image(); img.src = URL.createObjectURL(x.files[0]); await img.decode();
+      const c = document.createElement('canvas'), k = Math.min(1, 1200 / Math.max(img.width, img.height));
+      c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      state.quiz.photo = { mime: 'image/jpeg', data: c.toDataURL('image/jpeg', .8).split(',')[1] };
+      toast('Photo prête ✅ Touche « Valider ».');
+    }
+  });
+  document.addEventListener('click', e => {
+    const r = e.target.closest('[data-retirer]');
+    if (r) {
+      const [i, o] = r.dataset.retirer.split(':').map(Number), q = state.draft.questions[i];
+      q.options.splice(o, 1); q.answer = q.answer.filter(a => a !== o).map(a => a > o ? a - 1 : a);
+      return renderEditForm();
+    }
+    if (e.target.closest('[data-libre]')) corriger();
+  });
+  async function corriger() {
+    const qz = state.quiz, q = qz.questions[qz.index], dessin = q.type === 'draw';
+    const saisie = document.getElementById('repLibre')?.value.trim();
+    if (dessin ? !qz.photo : !saisie) return toast(dessin ? 'Prends d’abord une photo.' : 'Écris ta réponse.');
+    const simple = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    let ok = !dessin && simple(saisie) === simple(q.reponse || ''), avis = '';
+    if (!ok) {
+      try {
+        const r = await avecPoints(IA('Corrige la réponse d’un élève. {"correct":true,"remarque":""}', `Question : ${q.question}\nRéponse attendue : ${q.reponse}\n${dessin ? 'La réponse est sur la photo.' : 'Réponse de l’élève : ' + saisie}`, dessin ? qz.photo : undefined));
+        ok = r.correct === true; avis = r.remarque || '';
+      } catch (x) { return toast('Correction impossible : ' + x.message); }
+    }
+    qz.answered = true; qz.photo = null; qz.avis = { ok, avis, saisie };
+    window.consommerEssai?.(getLesson(qz.lessonId));
+    qz.results.push({ ok, question: q });
+    window.jouerReponse?.(ok); render();
+  }
+  window.zoneLibre = (q, qz) => qz.answered
+    ? `<p><b>${qz.avis?.ok ? '✅ Correct' : '❌ Incorrect'}</b><br>${esc(qz.avis?.avis || '')}</p><p class="small">Réponse attendue : ${esc(q.reponse || '')}</p><button class="primary" data-act="next-q">Question suivante</button>`
+    : (q.type === 'draw' ? '<p>✏️ Trace ta réponse sur papier, puis photographie-la.</p><label class="ghost" style="display:block;text-align:center">📷 Prendre la photo<input type="file" accept="image/*" capture="environment" data-photo hidden></label>'
+      : '<textarea id="repLibre" rows="3" placeholder="Écris ta réponse"></textarea>') + '<button class="primary" data-libre>Valider</button>';
+  // Boutons ronds : appui long = explication pendant 4 secondes
+  const INFOS = { listen: 'Lire la leçon à voix haute', cards: 'Réviser avec les flashcards', 'explain-lesson': 'Explications par l’IA' };
+  let minuteur, long = false;
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest('.fab-listen'); if (!b) return;
+    long = false;
+    minuteur = setTimeout(() => {
+      long = true;
+      const r = b.getBoundingClientRect(), t = document.createElement('div');
+      t.textContent = INFOS[b.dataset.act] || '';
+      t.style.cssText = `position:fixed;z-index:999;right:${innerWidth - r.right}px;top:${r.bottom + 1}px;font-size:11px;font-weight:300;white-space:nowrap;pointer-events:none;color:var(--text)`;
+      document.body.appendChild(t); setTimeout(() => t.remove(), 4000);
+    }, 500);
+  }, true);
+  ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => clearTimeout(minuteur), true));
+  document.addEventListener('click', e => { if (long && e.target.closest('.fab-listen')) { long = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest('.fab-listen')) e.preventDefault(); });
+  // Confort : les zones de texte grandissent avec le contenu
+  document.addEventListener('input', e => { if (e.target.matches('textarea[data-f]')) { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight + 4, innerHeight * .6) + 'px'; } });
+})();
+</script>
+<style>
+.fab-listen.f2{transform:translateY(-135%)!important}
+.fab-listen.f3{transform:translateY(-270%)!important}
+.fab-listen{user-select:none;-webkit-touch-callout:none}
+.subcard{display:flex;flex-direction:column;gap:8px}
+.content h3{font-size:1.2em;margin:14px 0 6px}
+.content h4{margin:10px 0 4px}
+.content li{font-size:.95em;margin:4px 0}
+[data-act="save-lesson"]{position:sticky;bottom:8px;z-index:5}
+</style>
 </body>
 </html>
