@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<script>(function(w){var rien=function(){};
+if(!w.speechSynthesis){w.speechSynthesis={absent:true,speak:function(u){if(window.toast)toast('La lecture vocale n’est pas disponible sur ce navigateur.');if(u&&u.onend)setTimeout(u.onend,0)},cancel:rien,pause:rien,resume:rien,getVoices:function(){return[]},addEventListener:rien,removeEventListener:rien,speaking:false,paused:false,pending:false}}
+if(!w.SpeechSynthesisUtterance)w.SpeechSynthesisUtterance=function(t){this.text=t};
+if(!w.Notification){w.Notification=function(){};w.Notification.permission='denied';w.Notification.requestPermission=function(){return Promise.resolve('denied')}}
+})(window);</script>
+
 <script>if (!Object.fromEntries) Object.fromEntries = function(a) {
   var o = {};
   Array.from(a).forEach(function(p) {
