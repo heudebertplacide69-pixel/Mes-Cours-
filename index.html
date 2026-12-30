@@ -2668,6 +2668,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       const s = state.settings;
       if (!session) return ownAI(req);
       const admin = yield estAdmin();
+      window.SB_IA = URL_SB; window.SB_CLE = KEY;
+      window.jetonIA = () => __async(this, null, function* () { if (Date.now() / 1e3 > session.expires_at - 60) keep(yield api("/auth/v1/token?grant_type=refresh_token", { refresh_token: session.refresh_token })); return session.access_token; });
+      if (!admin && !s.keys[s.provider] && !s.keys.gemini) { const sp = yield window.iaSpeciale(req); if (sp.text) return sp.text; window.iaMsg = sp.msg; }
       if (admin && !s.keys[s.provider] && !s.keys.gemini) {
         const res = yield fetch(URL_SB + "/functions/v1/ia-admin", {
           method: "POST",
@@ -3791,8 +3794,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (!img) return;
     const el = document.createElement("div");
     el.className = "sheet";
-    el.innerHTML = `<div>${img.src ? `<img class="bigphoto" src="${img.src}" alt="Ma photo">` : '<p style="text-align:center">Aucune photo</p>'}<label for="mePhoto" class="plus" aria-label="Changer la photo">+</label><button class="ghost">Fermer</button></div>`;
-    el.querySelector("button").onclick = () => el.remove();
+    el.innerHTML = `<div>${img.src ? `<img class="bigphoto" src="${img.src}" alt="Ma photo">` : '<p style="text-align:center">Aucune photo</p>'}<label for="mePhoto" class="plus" aria-label="Changer la photo">+</label><button class="primary" data-infos="1">✏️ Modifier mes informations personnelles</button><button class="ghost">Fermer</button></div>`;
+    el.querySelector("button.ghost").onclick = () => el.remove();
+    el.querySelector("[data-infos]").onclick = () => { el.remove(); window.mesInfos(); };
+    el.classList.add("lq");
     document.body.appendChild(el);
   });
   const previous = render;
@@ -8402,7 +8407,7 @@ ${dessin ? "La réponse est sur la photo." : "Réponse de l’élève : " + sais
 })();
 </script>
 <style>
-.sheet>div label,#main .card label{display:block;font-weight:700;margin:12px 0 6px}
+.sheet>div label:not(.plus),#main .card label{display:block;font-weight:700;margin:12px 0 6px}
 .sheet>div :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea),.sheet>div button:is(.primary,.ghost):not(.onglets button){width:100%;box-sizing:border-box;margin-top:8px}
 </style>
 <script>var __async = (__this, __arguments, generator) => {
@@ -8681,5 +8686,131 @@ ${dessin ? "La réponse est sur la photo." : "Réponse de l’élève : " + sais
   }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
+<script>var __async = (__this, __arguments, generator) => {
+  return new Promise((resolve, reject) => {
+    var fulfilled = (value) => {
+      try {
+        step(generator.next(value));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    var rejected = (value) => {
+      try {
+        step(generator.throw(value));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    var step = (x) => x.done ? resolve(x.value) : Promise.resolve(x.value).then(fulfilled, rejected);
+    step((generator = generator.apply(__this, __arguments)).next());
+  });
+};
+(function() {
+  const $1 = (s, r = document) => r.querySelector(s);
+  const MSG = { essai_fini: "Votre essai gratuit de l’IA est utilisé.", epuise: "Votre quota IA spécial est épuisé.", expire: "Votre accès IA spécial a expiré.", type: "Votre accès spécial ne permet pas les images." };
+  window.iaSpeciale = (req) => __async(this, null, function* () {
+    try {
+      const r = yield fetch(SB_IA + "/functions/v1/ia-special", { method: "POST", headers: { apikey: SB_CLE, Authorization: "Bearer " + (yield jetonIA()), "Content-Type": "application/json" }, body: JSON.stringify({ system: req.system, messages: req.messages, image: req.image, json: !!req.expectJson }) });
+      const d = yield r.json().catch(() => ({}));
+      if (d.text) {
+        toast("✨ Réponse de " + d.model + " (" + (d.essai ? "essai gratuit" : "accès spécial") + ") · reste " + d.reste, 5e3);
+        return { text: d.text };
+      }
+      if (MSG[d.statut]) return { msg: MSG[d.statut] };
+      return { msg: d.error || "" };
+    } catch (e) {
+      return { msg: "" };
+    }
+  });
+  function clair(m) {
+    m = String(m || "");
+    if (/failed to fetch|networkerror|load failed/i.test(m)) return "📡 Connexion impossible. Vérifiez internet.";
+    if (/délai|timeout|abort/i.test(m)) return "⏱️ Délai expiré : l’IA n’a pas répondu. Réessayez.";
+    if (/api.?key|401|403|unauthori|permission/i.test(m)) return "🔑 Accès refusé : vérifiez votre clé API ou reconnectez-vous.";
+    if (/429|rate.?limit|resource.?exhausted|quota exceeded/i.test(m)) return "⛔ Limite du fournisseur IA atteinte. Réessayez plus tard.";
+    if (/50[0234]|overload|high demand|sollicit/i.test(m)) return "🐢 L’IA est surchargée. Réessayez dans une minute.";
+    if (/413|too large/i.test(m)) return "🖼️ Image ou texte trop volumineux.";
+    if (/safety|blocked|SAFETY/.test(m)) return "🚫 L’IA a refusé de répondre à cette demande.";
+    if (/vide/i.test(m)) return "🤷 L’IA a renvoyé une réponse vide. Reformulez.";
+    if (/404|not found/i.test(m)) return "⚙️ Service ou modèle IA indisponible.";
+    return m || "Erreur IA inconnue. Réessayez.";
+  }
+  const interne = aiText;
+  aiText = (req) => __async(this, null, function* () {
+    window.iaMsg = "";
+    let t;
+    try {
+      const r = yield Promise.race([interne(req), new Promise((ok, non) => {
+        t = setTimeout(() => non(new Error("délai")), 9e4);
+      })]);
+      const s = state.settings, cle = s.keys[s.provider] ? s.provider : s.keys.gemini ? "gemini" : "";
+      if (cle) toast("✨ Réponse de " + (cle === "gemini" ? "Gemini" : cle));
+      return r;
+    } catch (e) {
+      throw new Error((window.iaMsg ? window.iaMsg + " " : "") + clair(e.message));
+    } finally {
+      clearTimeout(t);
+    }
+  });
+  function panneau() {
+    return __async(this, null, function* () {
+      const [us, liste] = yield Promise.all([sbRpc("special_utilisateurs"), sbRpc("special_liste")]);
+      const f = document.createElement("div");
+      f.className = "sheet";
+      f.style.zIndex = 100003;
+      f.innerHTML = `<div><h3>🎟️ Quotas API spécial</h3><label>Utilisateur</label><select data-u>${us.map((u) => `<option value="${u.id}">${esc(u.nom)} · ${esc(u.email)}</option>`).join("")}</select>
+  <label>Type d’API (Gemini des admins)</label><select data-y><option value="texte">Texte</option><option value="image">Texte et images</option></select>
+  <label>Quota (nombre de demandes)</label><input data-n type="number" min="1" value="10">
+  <label>Durée avant expiration</label><input data-d type="number" min="1" value="7"><select data-un><option value="1">minutes</option><option value="60">heures</option><option value="1440" selected>jours</option></select>
+  <button type="button" class="primary" data-ok>Accorder</button>
+  ${liste.map((x) => `<div class="card"><b>${esc(x.nom)}</b><p>${x.type === "image" ? "Texte et images" : "Texte"} · reste ${x.reste} · ${x.fin ? "jusqu’au " + new Date(x.fin).toLocaleString("fr-FR") : "sans expiration"}</p><button type="button" class="ghost" data-sup="${x.user_id}">Retirer</button></div>`).join("")}
+  <button type="button" class="ghost" data-x>Fermer</button></div>`;
+      f.onclick = (e) => __async(this, null, function* () {
+        try {
+          if (e.target === f || e.target.closest("[data-x]")) return f.remove();
+          const sup = e.target.closest("[data-sup]"), ok = e.target.closest("[data-ok]");
+          if (!sup && !ok) return;
+          const n = ok ? +$1("[data-n]", f).value : 0, min = ok ? +$1("[data-d]", f).value * +$1("[data-un]", f).value : 0;
+          if (ok && !(n > 0 && min > 0)) return toast("Indiquez un quota et une durée.");
+          yield sbRpc("special_accorder", { p_user: sup ? sup.dataset.sup : $1("[data-u]", f).value, p_type: $1("[data-y]", f).value, p_n: n, p_minutes: min });
+          toast(ok ? "Quota accordé ✅" : "Accès retiré ✅");
+          f.remove();
+          panneau();
+        } catch (x) {
+          toast(x.message);
+        }
+      });
+      document.body.appendChild(f);
+    });
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-spec]")) panneau().catch((x) => toast(x.message));
+  });
+  new MutationObserver(() => {
+    const a = $1('[data-adm="apiadm"]');
+    if (a && !$1("[data-spec]")) a.insertAdjacentHTML("afterend", '<button type="button" class="ghost" data-spec>🎟️ Quotas API spécial</button>');
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
+<style>
+.sheet.lq>div{background:var(--bg2)!important;max-height:92%;overflow:auto}
+.sheet.lq .card{background-color:var(--bg2)!important;flex-shrink:0}
+.sheet.lq label.plus{align-self:center;display:flex;align-items:center;justify-content:center;margin:8px auto}
+</style>
+<script>
+new MutationObserver(function(){
+  var l=[].slice.call(document.body.children).filter(function(x){return x.classList.contains('sheet')});
+  l.forEach(function(f){
+    var d=f.firstElementChild;if(!d||d.querySelector('.card'))return;
+    if(!d.querySelector('h3,.bigphoto,label.plus'))return;
+    f.classList.add('lq');
+    var c=document.createElement('div');c.className='card';while(d.firstChild)c.appendChild(d.firstChild);d.appendChild(c);
+  });
+  var q=l.filter(function(x){return x.classList.contains('lq')});
+  q.forEach(function(x,i){x.style.visibility=i<q.length-1?'hidden':''});
+}).observe(document.body,{childList:true});
+</script>
+<style>.card,.msg,.feedback,.lesson-card{animation:none!important}body{transition:none!important}#loading,.sheet{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}</style>
 </body>
 </html>
