@@ -4898,9 +4898,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       if (a === "niveaux") return page("📶 Niveaux d’autorisation", NIVEAUX.map(([t, d], i) => `<div class="card" style="flex-shrink:0"><b>${i + 1}. ${t}</b><p>${d}</p></div>`).join(""));
       if (a === "missions") return page("🎯 Gestion des missions", '<button type="button" class="ghost" data-mis data-misvue="liste">📋 Liste des missions</button><button type="button" class="ghost" data-mis data-misvue="ajout">➕ Ajouter une mission</button>');
       if (a === "nomaff") return page("🏷️ Mon nom affiché", btn("admin", "alias", 1) + btn("user 00000000", "alias", 0));
-      if (a === "securite") return page("🔐 Paramètres de sécurité", `<h3>📱 Mot de passe local</h3><p class="muted small">Protège cet appareil et l’entrée dans Administration.</p>
-      ${localStorage.getItem(cleCode()) ? btn("🔓 Désactiver le code local", "codeoff") : ""}
-      <h3>🌐 Mot de passe en ligne</h3><p class="muted small">Demandé avant les actions de niveau 3 et plus, et avant de nommer un admin ou d’accorder ce pouvoir.</p>${btn(localStorage.getItem("mescours_bio_ligne_" + sbUser().id) ? "👆 Retirer l’empreinte en ligne" : "👆 Activer l’empreinte / le visage en ligne", "biol")}${btn("☁️ Code en ligne (obligatoire pour les actions de niveau 3)", "codeligne")}`);
+      if (a === "securite") {
+        yield window.secuEcran();
+        return menu();
+      }
       if (a === "codeoff") {
         const c = yield demanderCode("Code local actuel");
         if (!c) return;
@@ -5780,7 +5781,7 @@ function demanderCode(titre, longueurs = [4, 6, 8], masque = true) {
   return new Promise((fin) => {
     const v = document.createElement("div"), max = Math.max(...longueurs);
     const tactile = matchMedia("(pointer: coarse)").matches;
-    v.style.cssText = "position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.7);display:flex;overflow-y:auto;padding:16px";
+    v.style.cssText = "position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.7);display:flex;overflow-y:auto;padding:16px";
     v.innerHTML = `<form class="card saisie" role="dialog" aria-modal="true" novalidate><h3></h3>
       <p class="muted small">Code de ${longueurs.join(", ")} chiffres</p>
       <input type="${masque ? "password" : "text"}" aria-label="Code" inputmode="${tactile ? "none" : "numeric"}" ${tactile ? "readonly" : ""} autocomplete="${masque ? "off" : "one-time-code"}" maxlength="${max}">
@@ -6045,7 +6046,8 @@ function creerCode(enLigne) {
   function deverrouiller(annulable) {
     if (attente) return attente;
     const c = lire();
-    if (!c.schema && !c.mdp) return Promise.resolve(true);
+    const ligne = c.mode === "local" ? [] : c.ligne || [], local = c.mode !== "ligne";
+    if (c.off || !aMethode(c)) return Promise.resolve(true);
     let echecs = 0, pause = 0;
     attente = new Promise((fin) => {
       const v = ecran(70), ouvrir = (ok) => {
@@ -6060,12 +6062,22 @@ function creerCode(enLigne) {
         toast("Incorrect.");
       });
       titre(v, annulable ? "🔒 Mot de passe local" : "🔒 Application verrouillée");
-      if (c.bio) {
+      if (local && c.bio) {
         const empreinteOu = () => biometrie(c.bio).then(() => ouvrir(true)).catch(() => toast("Non reconnu : utilise une autre méthode."));
         bouton(v, "👆 Empreinte ou visage", empreinteOu);
       }
-      if (c.schema) grille(v, (t) => essayer(t, c.schema));
-      if (c.mdp) champ(v, "Déverrouiller", (t) => essayer(t, c.mdp));
+      if (local && c.code) bouton(v, "🔢 Code", () => __async(this, null, function* () {
+        const t = yield demanderCode("Code", [4, 6, 8]);
+        if (t) essayer(t, c.code);
+      }));
+      const distant = (texte, verifier) => bouton(v, texte, () => __async(this, null, function* () {
+        try { if (yield verifier()) ouvrir(true); } catch (e) { toast(e.message, 4000); }
+      }));
+      if (ligne.includes("code")) distant("☁️ Code en ligne", () => verifierEnLigne("Code en ligne"));
+      if (ligne.includes("mdp")) distant("☁️ Mot de passe", () => verifierSecret("mdp"));
+      if (ligne.includes("schema")) distant("☁️ Schéma", () => verifierSecret("schema"));
+      if (local && c.schema) grille(v, (t) => essayer(t, c.schema));
+      if (local && c.mdp) champ(v, "Déverrouiller", (t) => essayer(t, c.mdp));
       if (annulable) bouton(v, "Annuler", () => ouvrir(false));
       else bouton(v, "Oublié ? Se déconnecter", () => {
         if (!confirm("Tu seras déconnecté et le verrouillage sera retiré. Continuer ?")) return;
@@ -6080,9 +6092,118 @@ function creerCode(enLigne) {
     });
     return attente;
   }
-  window.pedaBloquee = () => {
+  const aMethode = (c) => !!((c.mode !== "local" && c.ligne && c.ligne.length) || (c.mode !== "ligne" && (c.code || c.mdp || c.schema)));
+const saisir = (t) => new Promise((fin) => {
+  const e = ecran(80);
+  titre(e, t);
+  champ(e, "Valider", (x) => { e.remove(); fin(x); });
+  bouton(e, "Annuler", () => { e.remove(); fin(null); });
+});
+const tracer = (t) => new Promise((fin) => {
+  const e = ecran(80);
+  titre(e, t);
+  grille(e, (x) => { e.remove(); fin(x); });
+  bouton(e, "Annuler", () => { e.remove(); fin(null); });
+});
+const demander = (type, t) => type === "mdp" ? saisir(t || "Mot de passe") : type === "schema" ? tracer(t || "Dessine ton schéma") : demanderCode(t || "Code", [4, 6, 8]);
+const verifierSecret = (type) => __async(this, null, function* () {
+  const x = yield demander(type);
+  if (!x) return false;
+  if (yield sbRpc("verrou_verifier", { p_type: type, p_secret: x })) return true;
+  toast("Incorrect (5 erreurs : blocage de 15 minutes).", 4000);
+  return false;
+});
+const nouveau = (type) => __async(this, null, function* () {
+  const noms = { code: ["Nouveau code (4 chiffres min.)", "Confirme le code"], mdp: ["Mot de passe (6 caractères min.)", "Confirme le mot de passe"], schema: ["Dessine ton schéma", "Refais le même schéma"] };
+  const a = yield demander(type, noms[type][0]);
+  if (!a) return null;
+  if (type === "mdp" && a.length < 6) { toast("6 caractères minimum."); return null; }
+  const b = yield demander(type, noms[type][1]);
+  if (a !== b) { toast("Les deux saisies sont différentes."); return null; }
+  return a;
+});
+window.secuEcran = function() {
+  return __async(this, null, function* () {
+    if (!(yield deverrouiller(true))) return;
+    const uid = sbUser().id;
+    const adm = yield Promise.resolve(typeof window.estAdminApp === "function" ? window.estAdminApp() : false).catch(() => false);
+    const v = ecran(65);
+    const modifier = (fn) => {
+      const n = lire();
+      fn(n);
+      if (!aMethode(n)) { delete n.app; delete n.admin; delete n.peda; delete n.bio; }
+      ecrire(n);
+    };
+    const dessiner = () => __async(this, null, function* () {
+      let ligne = null;
+      try {
+        ligne = (yield sbRpc("code_etat")).existe ? ["code"] : [];
+        ligne = ligne.concat(yield sbRpc("verrou_etat"));
+      } catch (e) { toast("Méthodes en ligne indisponibles : exécute verrou.sql ou vérifie la connexion.", 4500); }
+      const n = lire();
+      if (ligne) n.ligne = ligne;
+      if (adm) { n.mode = "ligne"; delete n.code; delete n.mdp; delete n.schema; delete n.bio; }
+      else if (!n.mode) n.mode = n.code || n.mdp || n.schema ? "local" : "ligne";
+      ecrire(n);
+      const c = lire(), enLigne = c.mode === "ligne", bioLigne = !!localStorage.getItem("mescours_bio_ligne_" + uid);
+      const existe = (type) => enLigne ? (c.ligne || []).includes(type) : !!c[type];
+      const gate = ["code", "mdp", "schema"].some(existe);
+      v.innerHTML = "";
+      titre(v, "🔐 Paramètres de sécurité");
+      const txt = (t) => { const p = document.createElement("p"); p.className = "muted small"; p.textContent = t; v.appendChild(p); };
+      const trait = () => { const h = document.createElement("hr"); h.style.cssText = "width:100%;max-width:300px"; v.appendChild(h); };
+      const coche = (ok, texte, action) => bouton(v, (ok ? "✅ " : "⬜ ") + texte, () => __async(this, null, function* () {
+        try { yield action(); } catch (e) { toast((e && e.message) || "Action annulée.", 4000); }
+        dessiner();
+      }));
+      coche(!c.off, "Verrouillage activé", () => __async(this, null, function* () { modifier((m) => { m.off = !c.off; }); }));
+      if (!adm) {
+        coche(enLigne, "☁️ En ligne", () => __async(this, null, function* () { modifier((m) => { m.mode = "ligne"; }); }));
+        coche(!enLigne, "📱 Local (cet appareil)", () => __async(this, null, function* () { modifier((m) => { m.mode = "local"; }); }));
+      }
+      txt("Méthodes de verrouillage");
+      [["code", "Code (4 chiffres minimum)", "le code"], ["mdp", "Mot de passe (6 caractères minimum)", "le mot de passe"], ["schema", "Schéma", "le schéma"]].forEach(([type, texte, nom]) => coche(existe(type), texte, () => __async(this, null, function* () {
+        if (enLigne && type === "code") { yield creerCode(true); return; }
+        if (existe(type)) {
+          if (!confirm("Retirer " + nom + " ?")) return;
+          if (!enLigne) return modifier((m) => { delete m[type]; });
+          const x = yield demander(type);
+          if (x && !(yield sbRpc("verrou_retirer", { p_type: type, p_secret: x }))) toast("Incorrect.");
+          return;
+        }
+        const x = yield nouveau(type);
+        if (!x) return;
+        if (enLigne) yield sbRpc("verrou_definir", { p_type: type, p_secret: x });
+        else { const h = yield sceller(x); modifier((m) => { m[type] = h; }); }
+      })));
+      trait();
+      [["👆", "Empreinte digitale"], ["🙂", "Face ID"]].forEach(([icone, texte]) => coche(enLigne ? bioLigne : !!c.bio, icone + " " + texte, () => __async(this, null, function* () {
+        if (!gate) return toast("Crée d’abord un code, un mot de passe ou un schéma.", 4000);
+        if (enLigne) return yield empreinteEnLigne();
+        if (c.bio) return modifier((m) => { delete m.bio; });
+        const cred = yield navigator.credentials.create({ publicKey: {
+          challenge: alea(32), rp: { name: "Mes Cours" },
+          user: { id: alea(16), name: "Mes Cours", displayName: "Mes Cours" },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+          timeout: 6e4
+        } });
+        modifier((m) => { m.bio = b64(cred.rawId); });
+      })));
+      txt("Le téléphone choisit entre empreinte et visage.");
+      trait();
+      [["app", "Verrouiller toute l’application"], ["admin", "Verrouiller l’Administration"], ["peda", "Bloquer les paramètres pédagogiques"]].filter(([k]) => adm || k !== "admin").forEach(([k, texte]) => coche(c[k], texte, () => __async(this, null, function* () {
+        if (!gate) return toast("Crée d’abord un code, un mot de passe ou un schéma.", 4000);
+        modifier((m) => { m[k] = !c[k]; });
+      })));
+      bouton(v, "Fermer", () => v.remove());
+    });
+    yield dessiner();
+  });
+};
+window.pedaBloquee = () => {
     const c = lire();
-    return !!(c.peda && (c.schema || c.mdp));
+    return !!(c.peda && !c.off && aMethode(c));
   };
   window.deverrouillerLocal = () => deverrouiller(true);
   function reglages() {
@@ -6181,7 +6302,7 @@ function creerCode(enLigne) {
     });
   }
   document.addEventListener("click", (e) => {
-    if (e.target.closest("[data-verrou]")) reglages();
+    if (e.target.closest("[data-verrou]")) window.secuEcran();
   });
   const porteCode = porte;
   porte = () => __async(this, null, function* () {
