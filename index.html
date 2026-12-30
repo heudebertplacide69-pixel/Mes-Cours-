@@ -2538,7 +2538,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       <button type="button" class="ghost" data-x="newpass">Changer le mot de passe</button>
       <button type="button" class="ghost" data-auth="logout">Se déconnecter</button>`;
     return `<h3>👤 Mon compte</h3>
-      <label>Nom (pour l’inscription)</label><input id="auName" autocomplete="name">
+      <label>Prénom (inscription)</label><input id="auPrenom" autocomplete="given-name">
+      <label>Nom (inscription)</label><input id="auName" autocomplete="family-name">
       <label>E-mail</label><input id="auMail" type="email" autocomplete="email">
       <label>Mot de passe</label><input id="auPass" type="password" autocomplete="current-password">
       <div class="row-actions" style="margin-top:12px"><button type="button" class="primary" data-auth="login">Se connecter</button>
@@ -2795,7 +2796,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     yield send(
       "/rest/v1/profiles?user_id=eq." + session.user.id,
       "PATCH",
-      { display_name: publics.includes("nom") ? donnees.nom : null },
+      { display_name: publics.includes("nom") ? localStorage.getItem("lq_choix_" + session.user.id) === "reel" && (session.user.user_metadata || {}).full_name || donnees.nom : null },
       "return=minimal"
     );
   });
@@ -2869,7 +2870,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const act = btn.dataset.auth;
     if (act === "google") return google().catch(() => toast("Connexion Google impossible."));
     const val = (id) => (document.getElementById(id) || {}).value || "";
-    const email = val("auMail").trim(), password = val("auPass"), name = val("auName").trim();
+    const email = val("auMail").trim(), password = val("auPass"), name = (val("auPrenom").trim() + " " + val("auName").trim()).trim();
     if (act !== "logout" && (!email || password.length < 6)) return toast("Saisis un e-mail et un mot de passe (6 caractères minimum).");
     busy = true;
     try {
@@ -3653,7 +3654,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     window.nomProfil = () => (read(fkey(), { donnees: {} }).donnees.nom || "").trim();
     const contenu = {
       profil: () => `<button class="primary" data-login>${sbUser() ? "👤 Mon compte" : "🔑 Se connecter"}</button><div class="card"><h3>Mes informations</h3>${edition ? champs.map(([k, l]) => `<label>${l}</label><input id="me_${k}" maxlength="120" value="${esc(d[k] || "")}">`).join("") + '<div class="mini"><button class="ghost" data-me="save">✅ Enregistrer</button><button class="ghost" data-me="cancel">Annuler</button></div>' : champs.map(([k, l]) => `<p><span class="muted small">${l}</span><br>${esc(d[k] || "Non renseigné")}</p>`).join("") + '<button class="ghost" data-me="edit" hidden></button>'}
-        <p class="muted small">Privé par défaut (voir Confidentialité). Les administrateurs autorisés peuvent les voir, même privées. Ne publie ni adresse ni téléphone.</p></div>
+        <p class="muted small">Privé par défaut (voir Confidentialité). Les administrateurs autorisés peuvent les voir, même privées. Ne publie ni adresse ni téléphone.</p></div>${sbUser() ? `<div class="card"><h3>Nom de l’utilisateur</h3><p>${esc((sbUser().user_metadata || {}).full_name || "Non renseigné")}</p><label>Nom visible par les autres</label><select data-choixnom><option value="code">Nom affiché (pseudo)</option><option value="reel" ${localStorage.getItem("lq_choix_" + sbUser().id) === "reel" ? "selected" : ""}>Mon vrai nom</option></select></div>` : ""}
         `,
       param: () => `<div class="row-actions menu">${reglages.map(([id, l]) => `<button class="ghost" style="text-align:left" data-psec="${id}">${l}</button>`).join("")}</div>`,
       progres: () => `<div class="prog">${progressHTML()}</div>`,
@@ -4740,9 +4741,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   const rate = (u) => u.total ? Math.round(100 * u.bons / u.total) : 0;
   const FORFAITS = [["Niveau 1", "Utilisateurs gratuits"], ["Niveau 2", "Utilisateurs payants"], ["Niveau 3", "Utilisateurs premium"]];
   function menu() {
-    show(`${btn("✕ Fermer", "close")}<h3>🛡️ Administration</h3>
-      ${btn("🛡️ Gestion des admins", "admins")}${btn("🔐 Paramètres de sécurité", "securite")}${btn("👥 Utilisateurs", "list")}${btn("🎟️ Gestion des forfaits", "forfaits")}${btn("💲 Comptes", "comptes")}${btn("📊 Quotas API", "quotas")}<button class="ghost" data-sup="ai">🤖 Mon assistante</button>${btn("… Autres", "autres")}
-      ${me.principal ? "<p>Mon nom affiché</p>" + btn("admin", "alias", 1) + btn("user 00000000", "alias", 0) : ""}`);
+    show(`${btn("✕ Fermer", "close")}<h3>🛡️ Administration</h3>${btn("⚙️ Paramètres", "params")}${btn("👥 Utilisateurs", "list")}${btn("🎟️ Gestion des forfaits", "forfaits")}${btn("🎯 Gestion des missions", "missions")}<button type="button" class="ghost" data-testeurs>🧪 Testeurs</button>${btn("💲 Comptes", "comptes")}${btn("📊 Quotas API", "quotas")}<button class="ghost" data-sup="ai">🤖 Mon assistante</button>${me.principal ? btn("🏷️ Mon nom affiché", "nomaff") : ""}${btn("… Autres", "autres")}`);
   }
   function page(titre, corps) {
     show(`${btn("‹ Retour", "menu")}<h3>${titre}</h3>${corps}`);
@@ -4810,9 +4809,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       const actives = yield sbRpc("speciales_liste").catch(() => null);
       const qa = yield sbRpc("quota_admin_lire").catch(() => null);
       const de = (u) => u.num === 0 ? 5 : niveaux[u.id] || 3;
-      page("🛡️ Gestion des admins", `${btn("🔌 Gestion des API admin", "apiadm")}${me.principal ? '<button class="ghost" data-reg="principal">👑 Paramètres admin principal</button><button class="ghost" data-reg="admin">🛠️ Paramètres admin</button><button class="ghost" data-reg="securite">🔒 Paramètres de sécurité</button>' : ""}${btn("🕘 Actions des administrateurs", "journal")}
-      <div class="card" style="flex-shrink:0"><h3>Niveaux d’autorisation</h3>${NIVEAUX.map(([t, d], i) => `<p><b>${i + 1}. ${t}</b> : ${d}</p>`).join("")}</div>
-      ${users.filter((u) => u.admin).map((u) => `<div class="card" style="flex-shrink:0"><b>${esc(u.nom)}</b>${me.principal && u.num !== 0 ? `<select data-niv="${esc(u.id)}">${NIVEAUX.slice(0, 4).map(([t], i) => `<option value="${i + 1}" ${de(u) === i + 1 ? "selected" : ""}>${i + 1}. ${t}</option>`).join("")}</select>${btn("Enregistrer le niveau", "niveau", u.id)}` : `<p>Niveau ${de(u)} : ${NIVEAUX[de(u) - 1][0]}</p>`}${actives ? special(u, actives, qa) : ""}</div>`).join("")}
+      page("🛡️ Gestion des admins", `${users.filter((u) => u.admin).map((u) => `<div class="card" style="flex-shrink:0"><b>${esc(u.nom)}</b>${me.principal && u.num !== 0 ? `<select data-niv="${esc(u.id)}">${NIVEAUX.slice(0, 4).map(([t], i) => `<option value="${i + 1}" ${de(u) === i + 1 ? "selected" : ""}>${i + 1}. ${t}</option>`).join("")}</select>${btn("Enregistrer le niveau", "niveau", u.id)}` : `<p>Niveau ${de(u)} : ${NIVEAUX[de(u) - 1][0]}</p>`}${actives ? special(u, actives, qa) : ""}</div>`).join("")}
       <p class="muted small">Pour ajouter un admin : Utilisateurs → sa fiche → Nommer administrateur.</p>`);
     });
   }
@@ -4897,8 +4894,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         yield empreinteEnLigne();
         return menu();
       }
+      if (a === "params") return page("⚙️ Paramètres", (me.principal ? '<button class="ghost" data-reg="admin">🛠️ Paramètres admin</button><button class="ghost" data-reg="principal">👑 Paramètres admin principal</button>' : "") + btn("🛡️ Gestion des admins", "admins") + btn("🔌 Gestion des API admin", "apiadm") + (me.principal ? '<button type="button" class="ghost" data-spec>🎟️ Quotas API spécial</button>' : "") + btn("🔐 Paramètres de sécurité", "securite") + (me.principal ? '<button class="ghost" data-reg="securite">🚧 Restrictions de sécurité</button>' : "") + btn("🕘 Actions des administrateurs", "journal") + btn("📶 Niveaux d’autorisation", "niveaux"));
+      if (a === "niveaux") return page("📶 Niveaux d’autorisation", NIVEAUX.map(([t, d], i) => `<div class="card" style="flex-shrink:0"><b>${i + 1}. ${t}</b><p>${d}</p></div>`).join(""));
+      if (a === "missions") return page("🎯 Gestion des missions", '<button type="button" class="ghost" data-mis data-misvue="liste">📋 Liste des missions</button><button type="button" class="ghost" data-mis data-misvue="ajout">➕ Ajouter une mission</button>');
+      if (a === "nomaff") return page("🏷️ Mon nom affiché", btn("admin", "alias", 1) + btn("user 00000000", "alias", 0));
       if (a === "securite") return page("🔐 Paramètres de sécurité", `<h3>📱 Mot de passe local</h3><p class="muted small">Protège cet appareil et l’entrée dans Administration.</p>
-      <button class="ghost" data-verrou>🔒 Empreinte, visage, schéma, mot de passe</button>${btn("📱 Code local (cet appareil)", "codelocal")}${localStorage.getItem(cleCode()) ? btn("🔓 Désactiver le code local", "codeoff") : ""}
+      ${localStorage.getItem(cleCode()) ? btn("🔓 Désactiver le code local", "codeoff") : ""}
       <h3>🌐 Mot de passe en ligne</h3><p class="muted small">Demandé avant les actions de niveau 3 et plus, et avant de nommer un admin ou d’accorder ce pouvoir.</p>${btn(localStorage.getItem("mescours_bio_ligne_" + sbUser().id) ? "👆 Retirer l’empreinte en ligne" : "👆 Activer l’empreinte / le visage en ligne", "biol")}${btn("☁️ Code en ligne (obligatoire pour les actions de niveau 3)", "codeligne")}`);
       if (a === "codeoff") {
         const c = yield demanderCode("Code local actuel");
@@ -5782,7 +5783,7 @@ function demanderCode(titre, longueurs = [4, 6, 8], masque = true) {
     v.style.cssText = "position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.7);display:flex;overflow-y:auto;padding:16px";
     v.innerHTML = `<form class="card saisie" role="dialog" aria-modal="true" novalidate><h3></h3>
       <p class="muted small">Code de ${longueurs.join(", ")} chiffres</p>
-      <input type="${masque ? "password" : "text"}" aria-label="Code" inputmode="${masque && tactile ? "none" : "numeric"}" autocomplete="${masque ? "off" : "one-time-code"}" maxlength="${max}">
+      <input type="${masque ? "password" : "text"}" aria-label="Code" inputmode="${tactile ? "none" : "numeric"}" ${tactile ? "readonly" : ""} autocomplete="${masque ? "off" : "one-time-code"}" maxlength="${max}">
       <div class="pave">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "C", 0, "⌫"].map((k) => `<button type="button" class="ghost" data-k="${k}" aria-label="${k === "C" ? "Tout effacer" : k === "⌫" ? "Effacer un chiffre" : k}">${k}</button>`).join("")}</div>
       <button class="primary">Valider</button><button type="button" class="ghost" data-non>Annuler</button></form>`;
     v.querySelector("h3").textContent = titre;
@@ -5829,7 +5830,7 @@ function verifierEnLigne(titre) {
 }
 function porte() {
   return __async(this, null, function* () {
-    const local = localStorage.getItem(cleCode());
+    const local = null;
     if (local) {
       const c = yield demanderCode("Code administration");
       if (c && (yield empreinte(c)) === local) return true;
@@ -6847,7 +6848,8 @@ IMPORTANT : rédige tout le contenu en ${langue === "en" ? "anglais" : "espagnol
     var _a;
     if ((_a = window.pedaBloquee) == null ? void 0 : _a.call(window)) return bienvenue();
     const noms = { "Fondamental 1er cycle": "Fondamental 1er cycle", "Fondamental 2ème cycle": "Fondamental 2ème cycle", "Fondamental 3ème cycle": "Fondamental 3ème cycle", Secondaire: T("Secondaire", "Secondary", "Secundaria"), Universitaire: T("Universitaire", "University", "Universidad") };
-    choisir("🎓 " + T("Quel est ton niveau d’étude ?", "What is your study level?", "¿Cuál es tu nivel de estudios?"), LEVELS.map((v) => [v, noms[v]]), (v) => {
+    choisir("🎓 " + T("Quel est ton niveau d’étude ?", "What is your study level?", "¿Cuál es tu nivel de estudios?"), [["F","Fondamental"],["Secondaire",noms.Secondaire],["Universitaire",noms.Universitaire]], function fini(v) {
+      if (v === "F") return choisir("🎓 Fondamental", [...LEVELS.filter((x) => x.startsWith("Fondamental")).map((x) => [x, x]), ["retour", "‹ Retour"]], (c) => c === "retour" ? etapeNiveau() : fini(c));
       state.settings.difficulty = v;
       state.settings.tone = v;
       save();
@@ -7434,7 +7436,7 @@ input[type=number],input[type=datetime-local]{width:100%;max-width:100%;min-widt
 function boite(html) {
   const f = document.createElement("div");
   f.className = "sheet";
-  f.style.zIndex = 9600;
+  f.style.zIndex = 200000;
   f.innerHTML = `<div><div class="card">${html}</div></div>`;
   document.body.appendChild(f);
   return f;
@@ -7856,7 +7858,7 @@ function saisir(message) {
     var _a, _b;
     const auth = e.target.closest('[data-auth="login"],[data-auth="signup"],[data-auth="google"]');
     if (auth) {
-      if (auth.dataset.auth === "signup" && !/\S\s+\S/.test(((_a = document.getElementById("auName")) == null ? void 0 : _a.value) || "")) {
+      if (auth.dataset.auth === "signup" && !["auPrenom", "auName"].every((i) => { var x; return (x = document.getElementById(i)) == null ? void 0 : x.value.trim(); })) {
         e.stopPropagation();
         return toast("Le nom et le prénom sont obligatoires.");
       }
@@ -7932,6 +7934,10 @@ button .tourne i,p .tourne i{width:12px;height:12px}
   new MutationObserver(points).observe(document.body, { childList: true, subtree: true });
   points();
   const PAS = [
+    ["✨ Nouveautés", "Choix du niveau plus simple, prénom à l’inscription et choix du nom visible par les autres."],
+    ["🎓 Niveau", "Choisis Fondamental, puis ton cycle, ou bien Secondaire ou Universitaire."],
+    ["🪪 Ton nom", "Dans Profil, choisis d’afficher ton nom affiché (pseudo) ou ton vrai nom. Active sa visibilité pour le partager."],
+    ["🔐 Sécurité", "Les codes se tapent sur le grand clavier de l’application. Les administrateurs sont vérifiés en ligne."],
     ["👋 Bienvenue", "Ce guide présente les fonctions principales. Tu peux le passer et le revoir dans Paramètres."],
     ["📚 Mes Cours", "Tes leçons, leurs questions et leurs cartes. Le bouton + ajoute une leçon, la loupe en cherche une."],
     ["📷 Scanner / IA", "Crée une leçon à partir d’une photo, d’un document ou d’un sujet."],
@@ -7944,9 +7950,15 @@ button .tourne i,p .tourne i{width:12px;height:12px}
   function tutoriel(n = 0) {
     const f = boite(`<h3>${PAS[n][0]}</h3><p>${PAS[n][1]}</p><p class="small">${n + 1} / ${PAS.length}</p><button class="primary" data-s>${n + 1 < PAS.length ? "Suivant" : "Terminer"}</button><button class="ghost" data-p>Passer</button>`);
     f.dataset.tutoriel = 1;
+    const carte = f.querySelector(".card");
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      carte.animate([{ opacity: 0, transform: "translateX(40px)" }, { opacity: 1, transform: "none" }], 350);
+      f.querySelector("h3").animate([{ transform: "scale(.8)" }, { transform: "scale(1.08)" }, { transform: "none" }], 600);
+    }
+    carte.insertAdjacentHTML("afterbegin", `<div style="height:6px;border-radius:3px;background:#25d366;width:${(n + 1) / PAS.length * 100}%"></div>`);
     const fin = () => {
       f.remove();
-      localStorage.setItem("tutoVu", "1");
+      localStorage.setItem("tutoVu2", "1");
     };
     f.querySelector("[data-p]").onclick = fin;
     f.querySelector("[data-s]").onclick = () => {
@@ -7959,7 +7971,7 @@ button .tourne i,p .tourne i{width:12px;height:12px}
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-tuto]")) tutoriel();
   });
-  if (!localStorage.getItem("tutoVu")) {
+  if (!localStorage.getItem("tutoVu2")) {
     const attente = setInterval(() => {
       if (document.querySelector(".sheet,#me_nom")) return;
       clearInterval(attente);
@@ -8400,7 +8412,7 @@ ${dessin ? "La réponse est sur la photo." : "Réponse de l’élève : " + sais
       $1("#mePanel").firstElementChild.appendChild(x);
       progression(x);
     }
-    const a = $1('[data-adm="forfaits"]');
+    const a = null;
     if (a && !$1("[data-mis]") && !attente) {
       attente = true;
       (niveau === null ? monNiveau() : Promise.resolve(niveau)).then((n) => {
@@ -8533,7 +8545,7 @@ ${dessin ? "La réponse est sur la photo." : "Réponse de l’élève : " + sais
     }
   }), 5e3);
   new MutationObserver(() => {
-    const a = $1('[data-adm="forfaits"]');
+    const a = null;
     if (a && !$1("[data-testeurs]")) a.insertAdjacentHTML("afterend", '<button type="button" class="ghost" data-testeurs>🧪 Testeurs</button>');
     [["card", "la carte", "c"], ["question", "la question", "q"]].forEach(([n, nom, k]) => document.querySelectorAll(`#main [data-act="del-${n}"]`).forEach((b) => {
       const item = b.parentElement.parentElement;
@@ -8794,7 +8806,7 @@ ${dessin ? "La réponse est sur la photo." : "Réponse de l’élève : " + sais
     if (e.target.closest("[data-spec]")) panneau().catch((x) => toast(x.message));
   });
   new MutationObserver(() => {
-    const a = $1('[data-adm="apiadm"]');
+    const a = null;
     if (a && !$1("[data-spec]")) a.insertAdjacentHTML("afterend", '<button type="button" class="ghost" data-spec>🎟️ Quotas API spécial</button>');
   }).observe(document.body, { childList: true, subtree: true });
 })();
@@ -8819,7 +8831,7 @@ new MutationObserver(function(){
 </script>
 <style>.card,.msg,.feedback,.lesson-card{animation:none!important}body{transition:none!important}#loading,.sheet{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}</style>
 <script>(function(){
-var voulu=function(){return localStorage.getItem('lq_plein')!=='0'},fait=false;
+var voulu=function(){return localStorage.getItem('lq_plein')==='1'},fait=false;
 var entrer=function(){var d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(!f||document.fullscreenElement||document.webkitFullscreenElement)return;try{var p=f.call(d);if(p&&p.catch)p.catch(function(){})}catch(e){}};
 document.addEventListener('click',function(e){if(fait||!voulu()||e.target.closest('input,label,select,textarea,a,[data-auth]'))return;fait=true;entrer()},true);
 new MutationObserver(function(){var b=document.getElementById('advBox');if(!b||b.querySelector('[data-plein]'))return;
@@ -8828,5 +8840,16 @@ var t=function(){x.textContent='📱 Plein écran : '+(voulu()?'activé':'désac
 x.onclick=function(){var on=!voulu();localStorage.setItem('lq_plein',on?'1':'0');t();fait=true;if(on)entrer();else{var q=document.exitFullscreen||document.webkitExitFullscreen;if(q&&(document.fullscreenElement||document.webkitFullscreenElement))q.call(document)}};
 b.appendChild(x)}).observe(document.body,{childList:true,subtree:true});
 })();</script>
+<style>.mv-ajout [data-ed]{display:none!important}.mv-liste :is(#mTitre,#mT,#mY,#mO,#mP,#mB,label,[data-ok],#mI,[data-ia]){display:none!important}</style>
+<script>(function(){var vue='';
+document.addEventListener('click',function(e){var b=e.target.closest('[data-misvue]');if(b)vue=b.getAttribute('data-misvue');var d=e.target.closest('[data-ed]');if(d){var f=d.closest('.sheet');if(f)f.classList.remove('mv-liste')}},true);
+new MutationObserver(function(){[].forEach.call(document.body.children,function(f){if(vue&&f.classList.contains('sheet')&&f.querySelector('#mT')){f.classList.add('mv-'+vue);vue=''}})}).observe(document.body,{childList:true});
+})();</script>
+<script>document.addEventListener("change",function(e){var c=e.target.closest("[data-choixnom]");if(!c||!sbUser())return;localStorage.setItem("lq_choix_"+sbUser().id,c.value);sbRpc("choix_nom",{p_vrai:c.value==="reel"}).catch(function(x){toast(x.message)});var q=function(a){var b=document.querySelector('#mePanel [data-me="'+a+'"]');if(b)b.click()};q("edit");setTimeout(function(){q("save")},100)});</script>
+<style>.id-nom{display:block;font-size:1.15em;font-weight:700}.id-fin{display:block;font-size:.75em;font-weight:400;opacity:.75}</style>
+<script>(function(){var re=/\n(user \d{8,}|admin)\s*$/;
+function un(t){var p=t.parentNode;if(!p||!re.test(t.data)||/^(SCRIPT|STYLE|TEXTAREA|OPTION)$/.test(p.nodeName))return;var f=document.createDocumentFragment();t.data.trim().split("\n").forEach(function(l,i){var e=document.createElement("span");e.className=i?"id-fin":"id-nom";e.textContent=l;f.appendChild(e)});p.replaceChild(f,t)}
+function tout(n){if(n.nodeType===3)return un(n);var w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT),l=[];while(w.nextNode())l.push(w.currentNode);l.forEach(un)}
+new MutationObserver(function(m){m.forEach(function(x){if(x.type==="characterData")un(x.target);else x.addedNodes.forEach(tout)})}).observe(document.body,{childList:true,subtree:true,characterData:true});tout(document.body)})();</script>
 </body>
 </html>
