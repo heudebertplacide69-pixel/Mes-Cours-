@@ -875,6 +875,10 @@ function updateNetBadge() {
 }
 window.addEventListener("online", updateNetBadge);
 window.addEventListener("offline", updateNetBadge);
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-quizchap]");
+  if (b) startQuiz(b.dataset.id, getLesson(b.dataset.id).questions.filter((q) => q.chap === Number(b.dataset.quizchap)));
+});
 function renderContent(text) {
   const lines = String(text || "").split("\n");
   let html = "", inList = false;
@@ -1339,7 +1343,8 @@ function renderCards(id) {
     go("courses");
     return;
   }
-  const cards = l.cards || [];
+  const sel = chapChoisi(l);
+  const cards = (l.cards || []).filter((c) => sel < 0 || c.chap === sel);
   if (!cards.length) {
     $("#main").innerHTML = `<div class="empty">Aucune flashcard dans cette leçon.</div>`;
     return;
@@ -1716,7 +1721,7 @@ function saveDraft() {
     toast("Le titre est obligatoire.");
     return;
   }
-  const cards = d.cards.map((c) => ({ front: String(c.front || "").trim(), back: String(c.back || "").trim() })).filter((c) => c.front || c.back);
+  const cards = d.cards.map((c) => ({ chap: c.chap, front: String(c.front || "").trim(), back: String(c.back || "").trim() })).filter((c) => c.front || c.back);
   const questions = [];
   for (const q of d.questions) {
     if (!String(q.question || "").trim()) continue;
@@ -1725,7 +1730,7 @@ function saveDraft() {
       if (String(o || "").trim()) kept.push({ o: String(o).trim(), oldIdx: idx });
     });
     if (q.type === "text" || q.type === "draw") {
-      if (String(q.reponse || "").trim()) questions.push({ id: q.id || uid(), type: q.type, kind: q.type, question: String(q.question).trim(), options: [], answer: [], reponse: q.reponse.trim(), explanation: String(q.explanation || "").trim() });
+      if (String(q.reponse || "").trim()) questions.push({ id: q.id || uid(), type: q.type, kind: q.type, chap: q.chap, question: String(q.question).trim(), options: [], answer: [], reponse: q.reponse.trim(), explanation: String(q.explanation || "").trim() });
       continue;
     }
     if (kept.length < 2) continue;
@@ -1742,7 +1747,7 @@ function saveDraft() {
       id: q.id || uid(),
       type,
       kind: q.kind,
-      question: String(q.question).trim(),
+      chap: q.chap, question: String(q.question).trim(),
       options: kept.map((k) => k.o),
       answer,
       explanation: String(q.explanation || "").trim()
@@ -1753,6 +1758,7 @@ function saveDraft() {
     title: d.title.trim(),
     subject: String(d.subject || "").trim() || "Général",
     content: d.content || "",
+    chapitres: d.chapitres,
     niveau: d.niveau,
     diff: d.diff,
     verifie: d.verifie,
@@ -1992,6 +1998,80 @@ function readFileAsText(file) {
     fr.readAsText(file);
   });
 }
+function textePdf(data) {
+  return __async(this, null, function* () {
+    try {
+      const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+      if (!window.pdfjsLib) yield new Promise((ok, non) => {
+        const x = document.createElement("script");
+        x.src = base + "pdf.min.js"; x.onload = ok; x.onerror = non;
+        document.head.appendChild(x);
+      });
+      pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js";
+      const doc = yield pdfjsLib.getDocument({ data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) }).promise;
+      let t = "";
+      for (let i = 1; i <= doc.numPages; i++) {
+        const c = yield (yield doc.getPage(i)).getTextContent();
+        t += c.items.map((m) => m.str + (m.hasEOL ? "\n" : "")).join("") + "\n\n";
+      }
+      return t.trim();
+    } catch (e) {
+      throw new Error("Impossible de lire ce PDF (connexion nécessaire, ou fichier protégé).");
+    }
+  });
+}
+function parChapitres(texte) {
+  return __async(this, null, function* () {
+    if (texte.length > 36e4) throw new Error("Document trop long : " + texte.length + " caractères (limite 360000). Découpe-le en deux.");
+    texte = texte.replace(/([a-zà-ÿ,’'])[ \t]*\n(?=[a-zà-ÿœ])/g, "$1 ");
+    const numerote = /^\s*chapitre\s+[\divxl]+\b/i, lignes = texte.split("\n"), explicite = lignes.some((x) => numerote.test(x)), niveaux = {}, cle = (x) => String(x).replace(/\s+/g, " ").trim().toLowerCase();
+    for (let i = 0, n = 1; i < lignes.length; n++) {
+      let bloc = "";
+      while (i < lignes.length && (!bloc || bloc.length + lignes[i].length < 12e3)) bloc += lignes[i++] + "\n";
+      showLoading("Mise en page, partie " + n + "…");
+      try {
+        const r = extractJSON(yield aiText({ system: 'Tu repères la structure d’un cours. Réponds en JSON {"titres":[{"ligne":"","niveau":1}]}. "ligne" recopie exactement une ligne de titre du texte. niveau 1 = chapitre du document (hors sommaire), 2 = grand point, 3 = sous-point. N’invente rien.', messages: [{ role: "user", content: bloc }], expectJson: true }));
+        (r.titres || []).forEach((t) => { niveaux[cle(t.ligne)] = Number(t.niveau); });
+      } catch (e) {}
+    }
+    const chapitres = [], derniere = {};
+    lignes.forEach((l, i) => { derniere[cle(l)] = i; });
+    let cur = { titre: "", lignes: [] };
+    lignes.forEach((l, i) => {
+      let niv = numerote.test(l) ? 1 : niveaux[cle(l)] || 0;
+      if (explicite && niv === 1 && !numerote.test(l)) niv = 2;
+      if (niv === 1 && derniere[cle(l)] !== i) niv = 0;
+      if (niv === 1) {
+        if (cur.titre) { chapitres.push(cur); cur = { titre: "", lignes: [] }; }
+        cur.titre = l.trim();
+        cur.lignes.push("### " + l.trim());
+      } else cur.lignes.push(niv === 2 ? "## " + l.trim() : niv === 3 ? "- " + l.trim() : l);
+    });
+    chapitres.push(cur);
+    for (let i = 0; i < chapitres.length - 1; ) {
+      if (chapitres[i].lignes.join(" ").length < 300) {
+        chapitres[i + 1].lignes.unshift(...chapitres[i].lignes.map((x) => x.replace(/^### /, "## ")));
+        chapitres.splice(i, 1);
+      } else i++;
+    }
+    const long = texte.length > 48e3, questions = [], cards = [];
+    let matiere = "", manque = long;
+    for (let i = 0; !long && i < chapitres.length; i++) {
+      showLoading("Quiz du chapitre " + (i + 1) + " / " + chapitres.length + "…");
+      try {
+        const l = normalizeLesson(extractJSON(yield aiText({ system: buildExtractionSystem(), messages: [{ role: "user", content: "Crée le quiz et les cartes de ce chapitre :\n\n" + chapitres[i].lignes.join("\n").slice(0, 12e3) }], expectJson: true })));
+        matiere = matiere || l.subject;
+        if (!l.questions.length) manque = true;
+        l.questions.forEach((q) => { q.chap = i; questions.push(q); });
+        l.cards.forEach((c) => { c.chap = i; cards.push(c); });
+      } catch (e) { manque = true; }
+    }
+    state.pendingFile = null;
+    hideLoading();
+    startEdit({ id: null, title: (lignes.find((l) => l.trim()) || "Leçon").trim().slice(0, 80), subject: matiere, content: chapitres.map((c) => c.lignes.join("\n")).join("\n\n"), chapitres: chapitres.map((c, i) => c.titre || "Chapitre " + (i + 1)), questions, cards });
+    toast(manque ? "Cartes et questions à ajouter. Vérifie puis enregistre." : "Vérifie puis enregistre ta leçon.", 6e3);
+  });
+}
 function generateFromSource() {
   return __async(this, null, function* () {
     var _a, _b;
@@ -2003,6 +2083,11 @@ function generateFromSource() {
     }
     showLoading("Analyse du contenu par l'IA…");
     try {
+      if (pf && pf.type !== "image" || !pf) {
+        const brut = pf && pf.type === "pdf" ? yield textePdf(pf.data) : pf ? pf.text : txt;
+        if (brut.length > 12e3 || /^\s*chapitre\s+[\divxl]+\b/im.test(brut) || pf && pf.type === "pdf" && brut.length > 200) return yield parChapitres(brut);
+        if (pf && pf.type === "pdf") toast("PDF scanné (sans texte) : la transcription peut être partielle.", 5e3);
+      }
       const system = buildExtractionSystem();
       let messages, image = null;
       if (pf && pf.type === "image") {
@@ -2021,13 +2106,10 @@ function generateFromSource() {
       if (!lesson.questions.length) {
         throw new Error("L'IA n'a pas pu extraire de contenu exploitable. Réessaie avec une photo plus nette ou un texte plus complet.");
       }
-      yield (_b = window.verifierLecon) == null ? void 0 : _b.call(window, lesson);
-      state.lessons.unshift(lesson);
       state.pendingFile = null;
-      save();
       hideLoading();
-      toast("Leçon créée ✅");
-      go("lesson", { id: lesson.id });
+      startEdit(lesson);
+      toast("Vérifie puis enregistre ta leçon.", 4e3);
     } catch (e) {
       hideLoading();
       toast("⚠️ " + e.message, 5200);
@@ -2631,7 +2713,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       ${window.POLITIQUE_UTILISATEURS}
       <h3>🛡️ Politique de confidentialité des admins</h3>
       ${window.POLITIQUE_ADMINS}`,
-    adv: '<h3>🧰 Fonctions avancées</h3><div id="advBox" class="row-actions"></div>',
+    adv: '<h3>🧰 Fonctions avancées</h3><div id="advBox" class="row-actions"></div><button type="button" class="ghost" data-tuto>🎓 Revoir le tutoriel</button>',
     about: `<h3>ℹ️ À propos</h3>
       <p><b>Application :</b> LeçonsQuiz<br><b>Version :</b> 2.9, version d’essai gratuite (version payante bientôt disponible)<br><b>Créateur :</b> Placide Heudebert (avec l’utilisation de l’IA)</p>
       <p><b>Mes Cours (LeçonsQuiz)</b></p>
@@ -3944,8 +4026,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const select = (k, label, opts) => `<label>${label}</label><select data-look="${k}">${opts.map(([v, t]) => `<option value="${v}" ${String(look[k]) === String(v) ? "selected" : ""}>${t}</option>`).join("")}</select>`;
     const box = (k, label) => `<p><label><input type="checkbox" data-look="${k}" ${look[k] ? "checked" : ""}> ${label}</label></p>`;
     return `<h3>✨ Personnalisation avancée</h3>
-    <button type="button" class="ghost" data-tuto>🎓 Revoir le tutoriel</button>
-      ${select("font", "Police", Object.entries(FONTS))}
+          ${select("font", "Police", Object.entries(FONTS))}
       ${select("line", "Espacement des lignes", [["", "Normal"], [1.8, "Aéré"], [2.2, "Très aéré"]])}
       ${select("rate", "Vitesse de lecture audio", [[0.7, "Lente"], [0.95, "Normale"], [1.2, "Rapide"], [1.5, "Très rapide"]])}
       <label>Couleur personnalisée</label><input type="color" id="lookColor" value="${/^#[0-9a-f]{6}$/i.test(state.settings.accent) ? state.settings.accent : "#25d366"}">
@@ -4741,7 +4822,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   const rate = (u) => u.total ? Math.round(100 * u.bons / u.total) : 0;
   const FORFAITS = [["Niveau 1", "Utilisateurs gratuits"], ["Niveau 2", "Utilisateurs payants"], ["Niveau 3", "Utilisateurs premium"]];
   function menu() {
-    show(`${btn("✕ Fermer", "close")}<h3>🛡️ Administration</h3>${btn("⚙️ Paramètres", "params")}${btn("👥 Utilisateurs", "list")}${btn("🎟️ Gestion des forfaits", "forfaits")}${btn("🎯 Gestion des missions", "missions")}<button type="button" class="ghost" data-testeurs>🧪 Testeurs</button>${btn("💲 Comptes", "comptes")}${btn("📊 Quotas API", "quotas")}<button class="ghost" data-sup="ai">🤖 Mon assistante</button>${me.principal ? btn("🏷️ Mon nom affiché", "nomaff") : ""}${btn("… Autres", "autres")}`);
+    show(`${btn("✕ Fermer", "close")}<h3>🛡️ Administration</h3>${btn("⚙️ Paramètres", "params")}${btn("👥 Utilisateurs", "list")}${btn("🎯 Gestion des missions", "missions")}<button type="button" class="ghost" data-testeurs>🧪 Testeurs</button>${btn("💲 Comptes", "comptes")}${btn("📊 Quotas API", "quotas")}<button class="ghost" data-sup="ai">🤖 Mon assistante</button>${me.principal ? btn("🏷️ Mon nom affiché", "nomaff") : ""}${btn("… Autres", "autres")}`);
   }
   function page(titre, corps) {
     show(`${btn("‹ Retour", "menu")}<h3>${titre}</h3>${corps}`);
@@ -4894,7 +4975,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         yield empreinteEnLigne();
         return menu();
       }
-      if (a === "params") return page("⚙️ Paramètres", (me.principal ? '<button class="ghost" data-reg="admin">🛠️ Paramètres admin</button><button class="ghost" data-reg="principal">👑 Paramètres admin principal</button>' : "") + btn("🛡️ Gestion des admins", "admins") + btn("🔌 Gestion des API admin", "apiadm") + (me.principal ? '<button type="button" class="ghost" data-spec>🎟️ Quotas API spécial</button>' : "") + btn("🔐 Paramètres de sécurité", "securite") + (me.principal ? '<button class="ghost" data-reg="securite">🚧 Restrictions de sécurité</button>' : "") + btn("🕘 Actions des administrateurs", "journal") + btn("📶 Niveaux d’autorisation", "niveaux"));
+      if (a === "params") return page("⚙️ Paramètres", (me.principal ? '<button type="button" class="ghost" data-offres>🎟️ Gestion des offres</button>' : "") + (me.principal ? '<button class="ghost" data-reg="admin">🛠️ Paramètres admin</button><button class="ghost" data-reg="principal">👑 Paramètres admin principal</button>' : "") + btn("🛡️ Gestion des admins", "admins") + btn("🔌 Gestion des API admin", "apiadm") + (me.principal ? '<button type="button" class="ghost" data-spec>🎟️ Quotas API spécial</button>' : "") + btn("🔐 Paramètres de sécurité", "securite") + (me.principal ? '<button class="ghost" data-reg="securite">🚧 Restrictions de sécurité</button>' : "") + btn("🕘 Actions des administrateurs", "journal") + btn("📶 Niveaux d’autorisation", "niveaux"));
       if (a === "niveaux") return page("📶 Niveaux d’autorisation", NIVEAUX.map(([t, d], i) => `<div class="card" style="flex-shrink:0"><b>${i + 1}. ${t}</b><p>${d}</p></div>`).join(""));
       if (a === "missions") return page("🎯 Gestion des missions", '<button type="button" class="ghost" data-mis data-misvue="liste">📋 Liste des missions</button><button type="button" class="ghost" data-mis data-misvue="ajout">➕ Ajouter une mission</button>');
       if (a === "nomaff") return page("🏷️ Mon nom affiché", btn("admin", "alias", 1) + btn("user 00000000", "alias", 0));
@@ -6531,7 +6612,7 @@ IMPORTANT : rédige tout le contenu en ${langue === "en" ? "anglais" : "espagnol
   };
   function regler() {
     fond.volume = etat.vol / 100;
-    if (etat.on && !document.hidden && bravo.paused && juste.paused && faux.paused) fond.play().catch(() => {
+    if (etat.on) fond.play().catch(() => {
     });
     else fond.pause();
   }
@@ -6547,7 +6628,7 @@ IMPORTANT : rédige tout le contenu en ${langue === "en" ? "anglais" : "espagnol
   window.jouerReponse = (ok) => {
     juste.pause();
     faux.pause();
-    fond.pause();
+    
     const son = ok ? juste : faux;
     son.currentTime = 0;
     son.play().catch(regler);
@@ -6555,7 +6636,7 @@ IMPORTANT : rédige tout le contenu en ${langue === "en" ? "anglais" : "espagnol
   window.jouerVictoire = () => {
     juste.pause();
     faux.pause();
-    fond.pause();
+    
     bravo.currentTime = 0;
     bravo.play().catch(regler);
   };
@@ -8094,7 +8175,7 @@ button .tourne i,p .tourne i{width:12px;height:12px}
   });
   if (!localStorage.getItem("tutoVu2")) {
     const attente = setInterval(() => {
-      if (document.querySelector(".sheet,#me_nom")) return;
+      if (!localStorage.getItem("mescours_accueil") || document.querySelector(".sheet,#me_nom")) return;
       clearInterval(attente);
       tutoriel();
     }, 3e3);
@@ -8155,7 +8236,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   });
   window.verifierLecon = () => __async(this, null, function* () {
     const d = state.draft;
-    if (!d || !d.title.trim()) return saveDraft();
+    if (!d || !d.title.trim() || d.content.length > 24e3) return saveDraft();
     try {
       const r = yield avecPoints(IA(
         `Vérifie cette leçon (contenu, cartes, questions, réponses justes). Signale seulement les erreurs réelles. {"erreurs":[""],"niveau":"${LEVELS.join("|")}","difficulte":"${DIFFS.join("|")}"}`,
@@ -8899,7 +8980,7 @@ ${dessin ? "La réponse est sur la photo." : "Réponse de l’élève : " + sais
       f.className = "sheet";
       f.style.zIndex = 100003;
       f.innerHTML = `<div><h3>🎟️ Quotas API spécial</h3><label>Utilisateur</label><select data-u>${us.map((u) => `<option value="${u.id}">${esc(u.nom)} · ${esc(u.email)}</option>`).join("")}</select>
-  <label>Type d’API (Gemini des admins)</label><select data-y><option value="texte">Texte</option><option value="image">Texte et images</option></select>
+  <label>Type d’API (Gemini des admins)</label><select data-y><option value="image">Texte et images</option><option value="texte">Texte</option></select>
   <label>Quota (nombre de demandes)</label><input data-n type="number" min="1" value="10">
   <label>Durée avant expiration</label><input data-d type="number" min="1" value="7"><select data-un><option value="1">minutes</option><option value="60">heures</option><option value="1440" selected>jours</option></select>
   <button type="button" class="primary" data-ok>Accorder</button>
@@ -8972,5 +9053,111 @@ new MutationObserver(function(){[].forEach.call(document.body.children,function(
 function un(t){var p=t.parentNode;if(!p||!re.test(t.data)||/^(SCRIPT|STYLE|TEXTAREA|OPTION)$/.test(p.nodeName))return;var f=document.createDocumentFragment();t.data.trim().split("\n").forEach(function(l,i){var e=document.createElement("span");e.className=i?"id-fin":"id-nom";e.textContent=l;f.appendChild(e)});p.replaceChild(f,t)}
 function tout(n){if(n.nodeType===3)return un(n);var w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT),l=[];while(w.nextNode())l.push(w.currentNode);l.forEach(un)}
 new MutationObserver(function(m){m.forEach(function(x){if(x.type==="characterData")un(x.target);else x.addedNodes.forEach(tout)})}).observe(document.body,{childList:true,subtree:true,characterData:true});tout(document.body)})();</script>
+<style>#versionOffre{position:fixed;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:inherit;z-index:30;display:none;width:auto;min-height:0}
+#offresEcran{position:fixed;inset:0;z-index:100050;background:var(--bg);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}#offresEcran>*{flex-shrink:0}</style>
+<script>(function(){
+var b=document.createElement("button");b.id="versionOffre";b.type="button";b.textContent="Version gratuite";document.body.appendChild(b);var lu=0;
+setInterval(function(){var p=document.getElementById("soldeFixe"),r=p&&p.getBoundingClientRect();if(!r||!r.width||getComputedStyle(p).display==="none"){b.style.display="none";return}
+b.style.display="block";b.style.top=r.bottom+2+"px";b.style.right=Math.max(4,innerWidth-r.right)+"px";b.style.zIndex=getComputedStyle(p).zIndex;
+if(Date.now()-lu>6e4){lu=Date.now();sbRpc("ma_version").then(function(v){b.textContent="Version "+v}).catch(function(){})}},800);
+function el(t,x,p){var e=document.createElement(t);if(x)e.textContent=x;p.appendChild(e);return e}
+function bouton(p,x,f){var e=el("button",x,p);e.type="button";e.className="ghost";e.onclick=f;return e}
+function ecran(titre){var o=document.getElementById("offresEcran");if(o)o.remove();o=document.createElement("div");o.id="offresEcran";document.body.appendChild(o);bouton(o,"‹ Fermer",function(){o.remove()});el("h3",titre,o);return o}
+function err(e){toast(e.message,4500)}
+function voir(){var o=ecran("🎟️ Forfaits");sbRpc("offres_liste").catch(function(){return[]}).then(function(l){l=l.filter(function(f){return f.actif});
+if(!l.length)return el("p","Offres non disponibles pour le moment.",o);
+l.forEach(function(f){var c=el("div","",o);c.className="card";el("h3",f.nom+" ("+f.type+")",c);el("p",f.description,c);el("p",f.prix+" · "+f.duree+" jours",c);el("p","Paiement non disponible pour le moment.",c).className="muted small"})})}
+var CH=[["nom","Nom de l’offre","text"],["description","Description","text"],["prix","Prix","number"],["duree","Durée (jours)","number"],["quota_ia","Demandes IA incluses","number"],["pages_max","Pages PDF maximum","number"]];
+function fiche(f){var o=ecran(f.id?"Modifier l’offre":"Nouvelle offre"),v={};
+CH.forEach(function(c){el("label",c[1],o);var i=el("input","",o);i.type=c[2];i.value=f[c[0]]!=null?f[c[0]]:(c[2]==="number"?(c[0]==="duree"?30:0):"");v[c[0]]=i});
+el("label","Type",o);var t=el("select","",o);["gratuite","payante","premium"].forEach(function(x){el("option",x,t)});t.value=f.type||"gratuite";
+el("label","Visible par les utilisateurs",o);var a=el("select","",o);["non","oui"].forEach(function(x){el("option",x,a)});a.value=f.actif?"oui":"non";
+bouton(o,"✅ Enregistrer",function(){var p={id:f.id||null,type:t.value,actif:a.value==="oui"};CH.forEach(function(c){p[c[0]]=v[c[0]].value.trim()});if(!p.nom)return toast("Nom obligatoire.");sbRpc("offre_enregistrer",{p:p}).then(gerer).catch(err)});
+if(f.id){el("label","Attribuer à (numéro de l’utilisateur, ex. 3)",o);var n=el("input","",o);n.type="number";
+bouton(o,"🎁 Attribuer cette offre",function(){sbRpc("offre_attribuer",{p_num:Number(n.value),p_offre:f.id}).then(function(){toast("Offre attribuée ✅")}).catch(err)});
+bouton(o,"🗑️ Supprimer",function(){if(confirm("Supprimer cette offre et ses abonnements ?"))sbRpc("offre_supprimer",{p_id:f.id}).then(gerer).catch(err)})}}
+function gerer(){var o=ecran("🎟️ Gestion des offres");bouton(o,"➕ Nouvelle offre",function(){fiche({})});
+sbRpc("offres_liste").then(function(l){l.forEach(function(f){bouton(o,(f.actif?"🟢 ":"⚪ ")+f.nom+" · "+f.type+" · "+f.prix,function(){fiche(f)})})}).catch(err)}
+b.onclick=voir;document.addEventListener("click",function(e){if(e.target.closest("[data-offres]"))gerer()});
+})();</script>
+<script>window.chapSel = {};
+function chapChoisi(l) { const v = window.chapSel[l.id]; return v >= 0 && v < (l.chapitres || []).length ? v : -1; }
+function chapListe(l, choisir) {
+  const x = document.createElement("select");
+  x.setAttribute("aria-label", "Choisir le chapitre");
+  x.add(new Option("Tous les chapitres", -1));
+  l.chapitres.forEach((t, i) => x.add(new Option((i + 1) + ". " + t, i)));
+  x.value = chapChoisi(l);
+  x.onchange = () => { window.chapSel[l.id] = Number(x.value); choisir(); };
+  const bloc = document.createElement("div"), titre = document.createElement("div");
+  titre.textContent = "📚 " + l.chapitres.length + " chapitres";
+  titre.style.cssText = "font-size:13px;font-weight:700;text-align:center;line-height:18px";
+  bloc.append(titre, x);
+  return bloc;
+}
+const leconSimple = renderLesson;
+renderLesson = function(id) {
+  leconSimple(id);
+  const l = getLesson(id), menu = document.querySelector("#main [data-menu]");
+  if (!l || !menu || (l.chapitres || []).length < 2) return;
+  const carte = menu.closest(".card"), x = chapListe(l, () => renderLesson(id)), sel = chapChoisi(l);
+  carte.style.position = "relative";
+  x.style.cssText = "position:absolute;right:16px;top:" + Math.max(2, menu.offsetTop - 18) + "px;width:55%";
+  x.querySelector("select").style.cssText = "width:100%;min-height:40px;margin:0";
+  carte.appendChild(x);
+  if (sel < 0) return;
+  const lignes = String(l.content).split("\n"), titres = l.chapitres.map((t) => "### " + t);
+  let n = -1;
+  const partie = lignes.filter((ligne) => { const k = titres.indexOf(ligne.trim()); if (k >= 0) n = k; return Math.max(n, 0) === sel; });
+  carte.querySelector(".content").innerHTML = renderContent(partie.join("\n"));
+  const b = document.querySelector('#main [data-act="start-quiz"]'), nb = (l.questions || []).filter((q) => q.chap === sel).length;
+  if (!b) return;
+  b.removeAttribute("data-act");
+  b.dataset.quizchap = sel;
+  b.disabled = !nb;
+  b.textContent = nb ? "▶️ Quiz du chapitre (" + nb + " questions)" : "Aucune question pour ce chapitre";
+};
+const formSimple = renderEditForm;
+renderEditForm = function() {
+  formSimple();
+  const d = state.draft;
+  if (!d || (d.chapitres || []).length < 2) return;
+  const cle = d.id || "brouillon", ref = { id: cle, chapitres: d.chapitres }, sel = chapChoisi(ref);
+  [...d.cards, ...d.questions].forEach((x) => { if (x.chap === undefined) x.chap = d.vu && sel >= 0 ? sel : null; });
+  d.vu = true;
+  const h = [...document.querySelectorAll("#main .card h3")].find((e) => e.textContent.includes("Flashcards"));
+  if (!h) return;
+  h.closest(".card").before(chapListe(ref, () => renderEditForm()));
+  if (sel < 0) return;
+  [["card-front", d.cards], ["q-question", d.questions]].forEach(([champ, liste]) => {
+    document.querySelectorAll('#main [data-f="' + champ + '"]').forEach((e) => { if (liste[e.dataset.i].chap !== sel) e.parentElement.style.display = "none"; });
+  });
+};
+</script>
+<style>#barreDef{position:fixed;right:0;width:22px;z-index:25;touch-action:none;display:none}
+#barreDef i{position:absolute;right:3px;width:8px;border-radius:4px;background:#25d366;min-height:44px}
+#versBas{position:fixed;left:14px;width:46px;height:46px;min-height:0;padding:0;border-radius:50%;border:0;background:#25d366;color:#fff;font-size:22px;z-index:25;display:none;box-shadow:0 2px 8px rgba(0,0,0,.35)}</style>
+<script>(function(){
+var barre=document.createElement("div"),pouce=document.createElement("i"),bas=document.createElement("button");
+barre.id="barreDef";barre.setAttribute("aria-hidden","true");barre.appendChild(pouce);bas.id="versBas";bas.type="button";bas.textContent="⬇";bas.setAttribute("aria-label","Descendre tout en bas");document.body.append(barre,bas);
+function zone(){var m=document.getElementById("main");for(var e=m;e&&e!==document.body;e=e.parentElement){if(e.scrollHeight>e.clientHeight+10&&/(auto|scroll)/.test(getComputedStyle(e).overflowY))return e}return document.scrollingElement}
+function maj(){var z=zone(),m=document.getElementById("main"),max=z.scrollHeight-z.clientHeight;
+if(!m||max<z.clientHeight*.5){barre.style.display=bas.style.display="none";return}
+var r=m.getBoundingClientRect(),haut=Math.max(0,r.top),h=Math.min(innerHeight,r.bottom)-haut-70;
+barre.style.display="block";barre.style.top=haut+"px";barre.style.height=h+"px";
+var t=Math.max(44,h*z.clientHeight/z.scrollHeight);pouce.style.height=t+"px";pouce.style.top=(h-t)*z.scrollTop/max+"px";
+bas.style.display=z.scrollTop<max-40?"block":"none";bas.style.bottom=Math.max(12,innerHeight-r.bottom+12)+"px"}
+function tirer(e){var r=barre.getBoundingClientRect(),z=zone();z.scrollTop=(e.clientY-r.top-pouce.offsetHeight/2)/(r.height-pouce.offsetHeight)*(z.scrollHeight-z.clientHeight);maj()}
+barre.onpointerdown=function(e){barre.setPointerCapture(e.pointerId);tirer(e)};
+barre.onpointermove=function(e){if(barre.hasPointerCapture(e.pointerId))tirer(e)};
+bas.onclick=function(){var z=zone();z.scrollTo({top:z.scrollHeight,behavior:"smooth"})};
+document.addEventListener("scroll",maj,true);setInterval(maj,500)})();</script>
+<style>.sheet.enpage{background:var(--bg)!important;align-items:stretch}
+.sheet.enpage>div{background:var(--bg)!important;max-height:100%!important;height:100%;box-sizing:border-box;border-radius:0;overflow-y:auto}
+.sheet.enpage>div>*{flex-shrink:0}</style>
+<script>new MutationObserver(function(){document.querySelectorAll(".sheet:not(.enpage)").forEach(function(f){
+var h=f.querySelector("h3");if(!h||!/Paramètres|Quotas|Testeurs|testeurs|test\b/.test(h.textContent))return;f.classList.add("enpage");
+var sortie=[].slice.call(f.querySelectorAll("button")).filter(function(b){return /^\s*(Fermer|Annuler)\s*$/.test(b.textContent)}).pop();
+if(!sortie)return;var r=document.createElement("button");r.type="button";r.className="ghost";r.textContent="‹ Retour";r.onclick=function(){sortie.click()};f.firstElementChild.prepend(r);sortie.style.display="none"})}).observe(document.body,{childList:true,subtree:true});</script>
 </body>
 </html>
