@@ -2888,7 +2888,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           data = {};
         }
         if (!data.access_token) {
-          const token = yield demanderCode("Code à 6 chiffres envoyé à " + email, [6], false);
+          const token = yield demanderCode("Code envoyé à " + email + " (vérifiez aussi les spams)", [6, 8], false);
           if (token) data = yield api("/auth/v1/verify", { type: "signup", email, token });
         }
         if (data.access_token) {
@@ -8818,5 +8818,15 @@ new MutationObserver(function(){
 }).observe(document.body,{childList:true});
 </script>
 <style>.card,.msg,.feedback,.lesson-card{animation:none!important}body{transition:none!important}#loading,.sheet{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}</style>
+<script>(function(){
+var voulu=function(){return localStorage.getItem('lq_plein')!=='0'},fait=false;
+var entrer=function(){var d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(!f||document.fullscreenElement||document.webkitFullscreenElement)return;try{var p=f.call(d);if(p&&p.catch)p.catch(function(){})}catch(e){}};
+document.addEventListener('click',function(e){if(fait||!voulu()||e.target.closest('input,label,select,textarea,a,[data-auth]'))return;fait=true;entrer()},true);
+new MutationObserver(function(){var b=document.getElementById('advBox');if(!b||b.querySelector('[data-plein]'))return;
+var x=document.createElement('button');x.type='button';x.className='ghost';x.setAttribute('data-plein','');
+var t=function(){x.textContent='📱 Plein écran : '+(voulu()?'activé':'désactivé')};t();
+x.onclick=function(){var on=!voulu();localStorage.setItem('lq_plein',on?'1':'0');t();fait=true;if(on)entrer();else{var q=document.exitFullscreen||document.webkitExitFullscreen;if(q&&(document.fullscreenElement||document.webkitFullscreenElement))q.call(document)}};
+b.appendChild(x)}).observe(document.body,{childList:true,subtree:true});
+})();</script>
 </body>
 </html>
