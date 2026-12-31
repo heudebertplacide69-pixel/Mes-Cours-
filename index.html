@@ -2592,7 +2592,24 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     } catch (e) {
     }
   }
+  const lireStock = () => { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } };
+  window.addEventListener("storage", (e) => { if (e.key === STORE) session = lireStock(); });
+  let renouvellement = null;
+  // Un seul renouvellement à la fois : réutiliser un ancien jeton ferait fermer la session.
   function api(path, body, token) {
+    if (!path.includes("grant_type=refresh_token")) return apiBrut(path, body, token);
+    if (renouvellement) return renouvellement;
+    const faire = () => __async(this, null, function* () {
+      const st = lireStock();
+      if (st && st.refresh_token !== body.refresh_token && st.expires_at - 60 > Date.now() / 1e3) return st;
+      const data = yield apiBrut(path, { refresh_token: st && st.refresh_token || body.refresh_token });
+      keep(data);
+      return data;
+    });
+    renouvellement = (navigator.locks ? navigator.locks.request("lq_session", faire) : faire()).finally(() => { renouvellement = null; });
+    return renouvellement;
+  }
+  function apiBrut(path, body, token) {
     return __async(this, null, function* () {
       const headers = { apikey: KEY, "Content-Type": "application/json" };
       if (token) headers.Authorization = "Bearer " + token;
@@ -6648,9 +6665,18 @@ IMPORTANT : rédige tout le contenu en ${langue === "en" ? "anglais" : "espagnol
     } catch (e) {
     }
   };
+  let horsApp = false;
+  const quitter = () => { horsApp = true; fond.pause(); [juste, faux, bravo].forEach((x) => x.pause()); };
+  const revenir = () => { horsApp = false; regler(); };
+  window.addEventListener("blur", quitter);
+  window.addEventListener("pagehide", quitter);
+  document.addEventListener("freeze", quitter);
+  window.addEventListener("focus", revenir);
+  window.addEventListener("pageshow", revenir);
+  document.addEventListener("pointerdown", () => { horsApp = false; }, true);
   function regler() {
     fond.volume = etat.vol / 100;
-    if (etat.on && !document.hidden) fond.play().catch(() => {
+    if (etat.on && !document.hidden && !horsApp) fond.play().catch(() => {
     });
     else fond.pause();
   }
