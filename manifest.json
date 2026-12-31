@@ -17,5 +17,13 @@
    "sizes": "512x512",
    "type": "image/png"
   }
+ ],
+ "id": "./",
+ "description": "Crée tes leçons, révise avec des quiz et des flashcards et suis ta progression.",
+ "lang": "fr",
+ "dir": "ltr",
+ "orientation": "portrait",
+ "categories": [
+  "education"
  ]
 }

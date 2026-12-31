@@ -2721,13 +2721,23 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   let section = null;
   window.sectionActuelle = () => section;
   window.POLITIQUE_UTILISATEURS = `
-      <p><b>Sur ton téléphone :</b> tes leçons, réglages, conversations récentes, clés API et ta session de connexion.</p>
-      <p><b>Sur Supabase (si tu crées un compte) :</b> ton e-mail, ton nom, ton rôle et, avec Google, ta photo de profil éventuelle. Le mot de passe n’est pas conservé en clair.</p>
-      <p><b>Administrateurs :</b> les administrateurs autorisés voient ton e-mail, ton profil (même les champs privés), ta progression et ton usage de l’IA.</p>
-      <p><b>Amis :</b> ton nom, ta liste d’amis, tes messages et les leçons envoyées sont conservés sur Supabase.</p>
-      <p><b>Fournisseurs d’IA :</b> les textes et fichiers que tu soumets à l’IA sont envoyés au fournisseur choisi (Google Gemini, DeepSeek, OpenRouter ou autre adresse configurée), selon ses propres règles.</p>
-      <p><b>Suppression :</b> « Réinitialiser l’application » concerne les données de l’application sur le téléphone. Pour supprimer ton compte, contacte l’éditeur.</p>
-      <p><b>Quiz en ligne :</b> tes points, participations, scores et ton nom visible dans le classement sont conservés sur Supabase.</p>`;
+      <p><b>Sur ton téléphone :</b> tes leçons, chapitres, cartes, quiz, ta progression de lecture et tes résultats, tes réglages, tes conversations récentes avec l’IA, tes clés API, ta session de connexion et, si tu choisis le verrouillage local, l’empreinte chiffrée de ton code, mot de passe ou schéma. Effacer les données du navigateur ou réinitialiser l’application les supprime.</p>
+      <p><b>Après ta connexion :</b> sont conservés sur Supabase : ton e-mail, ton prénom et ton nom, ton nom affiché (nom de code), ton identifiant « user 0000… », ton rôle, les informations de profil que tu remplis et, avec Google, ta photo éventuelle. Le mot de passe du compte n’est pas conservé en clair.</p>
+      <p><b>Ton nom visible :</b> les autres voient ton nom de code et ton identifiant. Ton vrai nom n’est montré que si tu le choisis et actives sa visibilité.</p>
+      <p><b>Administrateurs :</b> les administrateurs autorisés peuvent voir ton vrai nom, ton nom de code, ton identifiant, ton e-mail, ton profil (même les champs privés), ta progression et ton usage de l’IA.</p>
+      <p><b>Sécurité :</b> les codes, mots de passe et schémas en ligne sont enregistrés sous forme chiffrée, avec le nombre d’erreurs pour bloquer les essais répétés. Ton empreinte et ton visage restent sur ton téléphone : l’application ne les reçoit jamais (en ligne, seule une clé publique est conservée).</p>
+      <p><b>Amis, groupes et messages :</b> ta liste d’amis, tes groupes, tes messages et les leçons envoyées sont conservés sur Supabase.</p>
+      <p><b>Quiz en ligne et points :</b> tes points, badges, participations, scores et ton nom visible dans les classements sont conservés sur Supabase.</p>
+      <p><b>Intelligence artificielle :</b> les textes, photos et fichiers que tu soumets sont envoyés au fournisseur utilisé (Google Gemini, DeepSeek, OpenRouter ou l’adresse que tu as configurée), selon ses règles. Le texte d’un PDF est lu sur ton téléphone puis envoyé par parties pour la mise en page et les quiz. L’accès spécial compte tes demandes. N’envoie pas d’informations personnelles ou confidentielles.</p>
+      <p><b>Forfaits :</b> ta formule et sa date de fin sont conservées sur Supabase. Aucun paiement n’est proposé pour le moment.</p>
+      <p><b>Services techniques :</b> l’application est hébergée sur GitHub Pages et peut charger des outils depuis des services externes (par exemple le lecteur PDF depuis cdnjs). Ces services peuvent recevoir ton adresse IP.</p>
+      <p><b>Suppression :</b> pour supprimer ton compte et ses données en ligne, envoie ta demande dans « Social » puis « Messages des utilisateurs » (1 message par jour), depuis le compte à supprimer. Si tu ne peux plus te connecter, écris à <a href="mailto:leconsquiz@gmail.com">leconsquiz@gmail.com</a>.</p>
+      <h3>📜 Conditions d’utilisation</h3>
+      <p><b>Utilisation :</b> l’application sert à apprendre et réviser. Respecte les autres : pas d’insultes, de harcèlement, de triche organisée ni de contenu illégal.</p>
+      <p><b>Tes contenus :</b> n’importe que des documents que tu as le droit d’utiliser.</p>
+      <p><b>Vérification :</b> les leçons, réponses et quiz créés par l’IA peuvent contenir des erreurs : vérifie-les avec ton cours ou ton enseignant.</p>
+      <p><b>Compte :</b> garde tes codes pour toi. Un compte qui ne respecte pas ces règles peut être suspendu.</p>
+      <p><b>Version d’essai :</b> des fonctions peuvent changer ou être indisponibles.</p>`;
   window.POLITIQUE_ADMINS = `
       <p><b>Interdiction absolue :</b> un admin ne doit sous aucun prétexte utiliser les informations personnelles des utilisateurs à des fins personnelles.</p>
       <p><b>Usage permis :</b> uniquement pour gérer l’application (aide, modération, sécurité, défis), dans la limite de son niveau d’autorisation.</p>
@@ -2745,9 +2755,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       ${window.POLITIQUE_ADMINS}`,
     adv: '<h3>🧰 Fonctions avancées</h3><div id="advBox" class="row-actions"></div><button type="button" class="ghost" data-tuto>🎓 Revoir le tutoriel</button>',
     about: `<h3>ℹ️ À propos</h3>
-      <p><b>Application :</b> LeçonsQuiz<br><b>Version :</b> 2.9, version d’essai gratuite (version payante bientôt disponible)<br><b>Créateur :</b> Placide Heudebert (avec l’utilisation de l’IA)</p>
-      <p><b>Mes Cours (LeçonsQuiz)</b></p>
-      <p>Organise tes leçons, révise avec des quiz et des flashcards, et pose tes questions au tuteur IA.</p>`
+      <p><b>Application :</b> LeçonsQuiz (Mes Cours)<br><b>Version :</b> 3.0, version d’essai gratuite (offres payantes pas encore disponibles)<br><b>Créateur :</b> Placide Heudebert (avec l’utilisation de l’IA)</p>
+      <p>Crée tes leçons à partir d’un texte, d’une photo ou d’un PDF, organise-les en chapitres, révise avec des quiz variés et des flashcards, suis ta progression et pose tes questions au tuteur IA.</p>
+      <p><b>Musique de fond :</b> « Calm Piano Ambient Background », Universfield (Pixabay, Pixabay Content License). Aucun droit exclusif sur cette composition n’est revendiqué.</p>`
   };
   function layout() {
     var _a;
@@ -4013,7 +4023,7 @@ var __spreadValues = (a, b) => {
 };
 var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 (function() {
-  const APP = /^https?:$/.test(location.protocol) ? location.origin + location.pathname : "https://heudebertplacide69-pixel.github.io/Mes-Cours-/";
+  const APP = /^https?:$/.test(location.protocol) ? location.origin + location.pathname : "https://leconsquiz-app.github.io/-Mes-Cours-/";
   const DEF = { font: "", line: "", width: "", amoled: false, contrast: false, calm: false, flat: false, "big-touch": false, awake: false, rate: 0.95 };
   let look = Object.assign({}, DEF);
   try {
@@ -7152,7 +7162,7 @@ IMPORTANT : rédige tout le contenu en ${langue === "en" ? "anglais" : "espagnol
     } catch (e) {
     }
     const suite = () => lu("mescours_accueil") ? fermer() : etape === "niveau" ? etapeNiveau() : etapeLangue();
-    if (!lu("mescours_accord")) politique("mescours_accord", "🔒 Politique de confidentialité", window.POLITIQUE_UTILISATEURS, suite);
+    if (!lu("mescours_accord2")) politique("mescours_accord2", "🔒 Confidentialité et conditions", window.POLITIQUE_UTILISATEURS, suite);
     else if (!lu("mescours_accueil")) suite();
   }
   parcours();
@@ -7160,7 +7170,7 @@ IMPORTANT : rédige tout le contenu en ${langue === "en" ? "anglais" : "espagnol
   setInterval(() => __async(this, null, function* () {
     var _a;
     const u = window.sbUser && sbUser();
-    if (!u || u.id === vu || !lu("mescours_accord")) return;
+    if (!u || u.id === vu || !lu("mescours_accord2")) return;
     vu = u.id;
     try {
       const cle = "mescours_accord_admin_" + u.id;
@@ -9272,5 +9282,6 @@ renderCourses=function(){
     carte.querySelector(".lc-main").appendChild(d)})};
 if(state.route&&state.route.name==="courses")renderCourses();
 })();</script>
+<script>if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>
 </body>
 </html>
