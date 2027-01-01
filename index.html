@@ -1306,7 +1306,7 @@ function renderCourses() {
   }, 0);
   $("#main").innerHTML = `
     <div class="hero">
-      <div class="hero-title">${(/* @__PURE__ */ new Date()).getHours() >= 5 && (/* @__PURE__ */ new Date()).getHours() < 18 ? "Bonjour" : "Bonsoir"} 👋</div>
+      <div class="hero-title">${new Date().getHours() >= 1 && new Date().getHours() < 13 ? "Bonjour" : "Bonsoir"} 👋</div>
       <div class="hero-sub">${state.lessons.length} leçon${state.lessons.length > 1 ? "s" : ""} · ${totalQ} question${totalQ > 1 ? "s" : ""}</div>
     </div>
       <div class="lesson-list" style="display:flex;flex-direction:column;gap:10px;">
@@ -2755,7 +2755,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       ${window.POLITIQUE_ADMINS}`,
     adv: '<h3>🧰 Fonctions avancées</h3><div id="advBox" class="row-actions"></div><button type="button" class="ghost" data-tuto>🎓 Revoir le tutoriel</button>',
     about: `<h3>ℹ️ À propos</h3>
-      <p><b>Application :</b> LeçonsQuiz (Mes Cours)<br><b>Version :</b> 3.0, version d’essai gratuite (offres payantes pas encore disponibles)<br><b>Créateur :</b> Placide Heudebert (avec l’utilisation de l’IA)</p>
+      <p><b>Application :</b> LeçonsQuiz (Mes Cours)<br><b>Version :</b> 3.0, version d’essai gratuite (offres payantes pas encore disponibles)<br>Développée par Heudebert Placide<br>© 2027 Heudebert Placide. Tous droits réservés.</p>
       <p>Crée tes leçons à partir d’un texte, d’une photo ou d’un PDF, organise-les en chapitres, révise avec des quiz variés et des flashcards, suis ta progression et pose tes questions au tuteur IA.</p>
       <p><b>Musique de fond :</b> « Calm Piano Ambient Background », Universfield (Pixabay, Pixabay Content License). Aucun droit exclusif sur cette composition n’est revendiqué.</p>`
   };
@@ -2799,7 +2799,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       const admin = yield estAdmin();
       window.SB_IA = URL_SB; window.SB_CLE = KEY;
       window.jetonIA = () => __async(this, null, function* () { if (Date.now() / 1e3 > session.expires_at - 60) keep(yield api("/auth/v1/token?grant_type=refresh_token", { refresh_token: session.refresh_token })); return session.access_token; });
-      if (!admin && !s.keys[s.provider] && !s.keys.gemini) { const sp = yield window.iaSpeciale(req); if (sp.text) return sp.text; window.iaMsg = sp.msg; }
+      if (!admin && !s.keys[s.provider] && !s.keys.gemini) { const sp = req.image && !localStorage.getItem("lq_essai_ok") && !(confirm("Utiliser l’essai gratuit de l’IA Gemini pour cette photo ou ce PDF ?\nAnnuler : une autre IA gratuite sera utilisée.") && (localStorage.setItem("lq_essai_ok", "1"), true)) ? { msg: "" } : yield window.iaSpeciale(req); if (sp.text) return sp.text; window.iaMsg = sp.msg; }
       if (admin && !s.keys[s.provider] && !s.keys.gemini) {
         const res = yield fetch(URL_SB + "/functions/v1/ia-admin", {
           method: "POST",
@@ -5349,7 +5349,7 @@ var __spreadValues = (a, b) => {
       const n = yield counts();
       screen(
         "Messages des utilisateurs",
-        `${n ? n + " · " : ""}1 message par jour, lu par les admins`,
+        `${n ? n + " · " : ""}1 message par jour · bugs : 5 par jour`,
         feed([...mine].sort((a, b) => a.id - b.id).map((m, i) => `<div data-mid="sup:${Number(m.id)}" class="msg user"><span style="white-space:pre-wrap">${esc(m.texte)}</span><span class="meta">${date(m.cree_le)}${m.traite ? " ✓✓" : " ✓"}</span></div><div class="msg bot">${merci(i)}</div>`).join("") || '<p style="text-align:center">Aucun message.</p>'),
         `<div class="wa-bar"><textarea class="msgbox" id="supText" maxlength="1500" rows="1" placeholder="Message"></textarea>${btn("➤", "send").replace('class="ghost"', 'class="primary" style="width:auto;border-radius:99px"')}</div>`
       );
@@ -5523,7 +5523,7 @@ var __spreadValues = (a, b) => {
       if (a === "send") {
         const t = document.getElementById("supText").value.trim();
         if (t) {
-          yield sbRpc("support_envoyer", { p_texte: t });
+          yield window.envoyerSupport(t);
           toast("Message envoyé ✅");
           yield write();
         }
@@ -5559,7 +5559,7 @@ var __spreadValues = (a, b) => {
       if (!search.isConnected || document.getElementById("supRow")) return;
       search.insertAdjacentHTML("beforebegin", `<button class="row" data-sup="annonces" style="flex-shrink:0"><i style="background:#f59e0b">📢</i><span><b style="color:#f59e0b">Annonces</b><small>Messages des administrateurs</small></span></button>`);
       search.insertAdjacentHTML("beforebegin", `<button class="row" id="supRow" data-sup="${admin ? "inbox" : "write"}" style="flex-shrink:0"><i style="background:#f59e0b">${admin ? "📥" : "🛡️"}</i>
-      <span><b style="color:#f59e0b">Messages des utilisateurs</b><small>${admin ? "Trier et traiter" : "1 message par jour"}</small></span></button>`);
+      <span><b style="color:#f59e0b">Messages des utilisateurs</b><small>${admin ? "Trier et traiter" : "1 message par jour · 5 bugs"}</small></span></button>`);
     });
   }
   new MutationObserver(contactRow).observe(document.getElementById("main"), { childList: true });
@@ -8316,8 +8316,13 @@ button .tourne i,p .tourne i{width:12px;height:12px}
     ["👥 Social", "Ajoute des amis, discute, rejoins des groupes, lis les annonces et ouvre les quiz en ligne."],
     ["🌐 Quiz en ligne", "Joue, note et mets en favori des quiz, crée les tiens, propose des projets et consulte les classements."],
     ["🪙 Points", "Touche ton solde pour voir l’historique, envoyer des points et convertir tes badges."],
-    ["👤 Profil", "Touche ta photo : compte, informations personnelles, paramètres, progression et classements."]
+    ["👤 Profil", "Touche ta photo : compte, informations personnelles, paramètres, progression et classements."],
+    ["🧪 Application en essai", "Si tu rencontres des problèmes, signale-les avec une capture d’écran dans Social, Messages des utilisateurs."],
+    ["📎 Signaler un bug", "Dans Messages des utilisateurs, ajoute ta capture avec 📎 et coche « Signaler une erreur ou un bug » : ton message sera traité en priorité."]
   ];
+  // Vœu du 1er au 15 janvier, chaque année.
+  const voeu = new Date(), periodeVoeu = voeu.getMonth() === 0 && voeu.getDate() <= 15, an = voeu.getFullYear();
+  if (periodeVoeu) PAS.push(["🎉 " + an, "Bonne année " + an + " à toi !"]);
   function tutoriel(n = 0) {
     const f = boite(`<h3>${PAS[n][0]}</h3><p>${PAS[n][1]}</p><p class="small">${n + 1} / ${PAS.length}</p><button class="primary" data-s>${n + 1 < PAS.length ? "Suivant" : "Terminer"}</button><button class="ghost" data-p>Passer</button>`);
     f.dataset.tutoriel = 1;
@@ -9367,5 +9372,27 @@ renderCourses=function(){
 if(state.route&&state.route.name==="courses")renderCourses();
 })();</script>
 <script>if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>
+<script>(function(){
+var image=null,pieces=null,lu=0;
+window.envoyerSupport=function(t){var c=document.getElementById("supBug"),bug=!!(c&&c.checked);
+  var p=image||bug?sbRpc("support_envoyer_piece",{p_texte:t,p_image:image,p_bug:bug}):sbRpc("support_envoyer",{p_texte:t});
+  return p.then(function(r){image=null;pieces=null;return r})};
+function reduire(f){var u=URL.createObjectURL(f),i=new Image();return new Promise(function(ok,non){i.onload=function(){var k=Math.min(1,1100/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.6))};i.onerror=non;i.src=u})}
+function outils(){var t=document.getElementById("supText");if(!t||document.getElementById("supOutils"))return;image=null;
+  var d=document.createElement("div");d.id="supOutils";d.style.cssText="display:flex;gap:10px;align-items:center;padding:4px 10px";
+  d.innerHTML='<button type="button" class="ghost" style="width:auto" aria-label="Joindre une capture">📎</button><input type="file" accept="image/*" hidden><label style="margin:0"><input type="checkbox" id="supBug"> 🐞 Signaler une erreur ou un bug</label>';
+  var f=d.querySelector("input[type=file]"),b=d.querySelector("button");b.onclick=function(){f.click()};
+  f.onchange=function(){if(f.files[0])reduire(f.files[0]).then(function(x){image=x;b.textContent="📎 ✅"}).catch(function(){toast("Image illisible.")})};
+  t.parentElement.before(d)}
+function decorer(){var m=[].slice.call(document.querySelectorAll('[data-mid^="sup:"]:not([data-piece])'));if(!m.length)return;
+  if(!pieces||Date.now()-lu>2e4){lu=Date.now();pieces=sbRpc("support_pieces").catch(function(){return[]})}
+  m.forEach(function(e){e.dataset.piece=1});
+  pieces.then(function(l){m.slice().reverse().forEach(function(e){var p=l.filter(function(x){return"sup:"+x.id===e.dataset.mid})[0];if(!p)return;
+    if(p.image&&p.image.indexOf("data:image/jpeg;base64,")===0){var i=new Image();i.src=p.image;i.alt="Capture jointe";i.style.cssText="display:block;max-width:100%;border-radius:10px;margin-top:6px";e.appendChild(i)}
+    if(p.bug){var s=document.createElement("b");s.textContent="🐞 Bug · prioritaire";s.style.cssText="display:block;color:#ff6b6b";e.prepend(s);if(e.classList.contains("bot"))e.parentElement.prepend(e)}})})}
+new MutationObserver(function(){outils();decorer()}).observe(document.body,{childList:true,subtree:true});
+})();</script>
+<script>setTimeout(function(){var d=new Date(),a=d.getFullYear();try{
+if(d.getMonth()===0&&d.getDate()<=15&&localStorage.getItem("tutoVu2")&&localStorage.getItem("lq_voeux")!==String(a)){localStorage.setItem("lq_voeux",String(a));toast("🎉 Bonne année "+a+" à toi !",6000)}}catch(e){}},2500);</script>
 </body>
 </html>
