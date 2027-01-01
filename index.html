@@ -6196,7 +6196,7 @@ function creerCode(enLigne) {
       const distant = (texte, verifier) => bouton(v, texte, () => __async(this, null, function* () {
         try { if (yield verifier()) ouvrir(true); } catch (e) { toast(e.message, 4000); }
       }));
-      if (ligne.includes("code") && ok("code")) distant("☁️ Code", () => verifierEnLigne("Code en ligne"));
+      if (ligne.includes("code") && ok("code")) distant("☁️ Code", () => codeSeul("Code en ligne"));
       if (ligne.includes("mdp") && ok("mdp")) distant("☁️ Mot de passe", () => verifierSecret("mdp"));
       if (ligne.includes("schema") && ok("schema")) distant("☁️ Schéma", () => verifierSecret("schema"));
       if (local && c.schema && ok("schema")) grille(v, (t) => essayer(t, c.schema));
@@ -6205,8 +6205,8 @@ function creerCode(enLigne) {
       if (bioL || local && c.bio) {
         let occupe = false;
         const zones = [
-          [c.fp, "👆", "Empreinte : touche pour réessayer", "Pose ton doigt…", "Empreinte non reconnue ou annulée", "bottom"],
-          [c.face, "🙂", "Visage : touche pour réessayer", "Regarde ton téléphone…", "Visage non reconnu ou annulé", "top"]
+          [c.fp, "👆", "Empreinte : touche pour vérifier", "Pose ton doigt…", "Empreinte non reconnue ou annulée", "bottom"],
+          [c.face, "🙂", "Visage : touche pour vérifier", "Regarde ton téléphone…", "Visage non reconnu ou annulé", "top"]
         ].filter((z) => z[0] !== false).map(([, icone, repos, attente, refus, bord]) => {
           const b = document.createElement("button"), ico = document.createElement("span"), txt = document.createElement("span");
           b.type = "button";
@@ -6232,7 +6232,6 @@ function creerCode(enLigne) {
           v.appendChild(b);
           return b;
         });
-        if (zones.length) setTimeout(() => { if (v.isConnected) zones[0].click(); }, 400);
       }
       if (annulable) bouton(v, "Annuler", () => ouvrir(false));
       else bouton(v, "Oublié ? Se déconnecter", () => {
@@ -6391,6 +6390,7 @@ window.secuEcran = function() {
         }));
       });
       txt("Le téléphone choisit entre empreinte et visage.");
+      bouton(v, "⚙️ Configurer empreinte / visage", () => alert("1. Ouvre les Paramètres du téléphone.\n2. Va dans Sécurité (ou Écran de verrouillage) puis Biométrie.\n3. Ajoute ton empreinte ou ton visage.\n4. Reviens ici et active Empreinte ou Face ID."));
       trait();
       [["app", "Verrouiller toute l’application"], ["admin", "Verrouiller l’Administration"], ["peda", "Bloquer les paramètres pédagogiques"]].filter(([k]) => adm || k !== "admin").forEach(([k, texte]) => coche(c[k], texte, () => __async(this, null, function* () {
         if (!gate) return toast("Crée d’abord un code, un mot de passe ou un schéma.", 4000);
@@ -6506,7 +6506,9 @@ window.pedaBloquee = () => {
   });
   const porteCode = porte;
   porte = () => __async(this, null, function* () {
-    return (!lire().admin || (yield deverrouiller(true))) && porteCode();
+    const c = lire();
+    if (c.admin && !c.off && aMethode(c)) return yield deverrouiller(true);
+    return porteCode();
   });
   let parti = 0;
   document.addEventListener("visibilitychange", () => {
