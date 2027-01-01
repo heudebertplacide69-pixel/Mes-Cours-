@@ -6183,23 +6183,57 @@ function creerCode(enLigne) {
         if (++echecs % 5 === 0) pause = Date.now() + 3e4;
         toast("Incorrect.");
       });
-      titre(v, annulable ? "🔒 Mot de passe local" : "🔒 Application verrouillée");
-      if (local && c.bio) {
+      titre(v, annulable ? "🔒 Déverrouillage" : "🔒 Application verrouillée");
+      if (false) {
         const empreinteOu = () => biometrie(c.bio).then(() => ouvrir(true)).catch(() => toast("Non reconnu : utilise une autre méthode."));
         bouton(v, "👆 Empreinte ou visage", empreinteOu);
       }
-      if (local && c.code) bouton(v, "🔢 Code", () => __async(this, null, function* () {
+      const ok = (t) => !c.actif || c.actif === t;
+      if (local && c.code && ok("code")) bouton(v, "🔢 Code", () => __async(this, null, function* () {
         const t = yield demanderCode("Code", [4, 6, 8]);
         if (t) essayer(t, c.code);
       }));
       const distant = (texte, verifier) => bouton(v, texte, () => __async(this, null, function* () {
         try { if (yield verifier()) ouvrir(true); } catch (e) { toast(e.message, 4000); }
       }));
-      if (ligne.includes("code")) distant("☁️ Code en ligne", () => verifierEnLigne("Code en ligne"));
-      if (ligne.includes("mdp")) distant("☁️ Mot de passe", () => verifierSecret("mdp"));
-      if (ligne.includes("schema")) distant("☁️ Schéma", () => verifierSecret("schema"));
-      if (local && c.schema) grille(v, (t) => essayer(t, c.schema));
-      if (local && c.mdp) champ(v, "Déverrouiller", (t) => essayer(t, c.mdp));
+      if (ligne.includes("code") && ok("code")) distant("☁️ Code", () => verifierEnLigne("Code en ligne"));
+      if (ligne.includes("mdp") && ok("mdp")) distant("☁️ Mot de passe", () => verifierSecret("mdp"));
+      if (ligne.includes("schema") && ok("schema")) distant("☁️ Schéma", () => verifierSecret("schema"));
+      if (local && c.schema && ok("schema")) grille(v, (t) => essayer(t, c.schema));
+      if (local && c.mdp && ok("mdp")) champ(v, "Déverrouiller", (t) => essayer(t, c.mdp));
+      const bioL = !!uid && c.mode !== "local" && !!localStorage.getItem("mescours_bio_ligne_" + uid);
+      if (bioL || local && c.bio) {
+        let occupe = false;
+        const zones = [
+          [c.fp, "👆", "Empreinte : touche pour réessayer", "Pose ton doigt…", "Empreinte non reconnue ou annulée", "bottom"],
+          [c.face, "🙂", "Visage : touche pour réessayer", "Regarde ton téléphone…", "Visage non reconnu ou annulé", "top"]
+        ].filter((z) => z[0] !== false).map(([, icone, repos, attente, refus, bord]) => {
+          const b = document.createElement("button"), ico = document.createElement("span"), txt = document.createElement("span");
+          b.type = "button";
+          b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);" + bord + ":calc(env(safe-area-inset-" + bord + ",0px) + 14px);display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:inherit;width:90%;z-index:1";
+          ico.textContent = icone;
+          ico.style.cssText = "font-size:38px;line-height:1";
+          txt.textContent = repos;
+          txt.style.fontSize = "13px";
+          txt.setAttribute("role", "status");
+          b.append(ico, txt);
+          b.onclick = () => __async(this, null, function* () {
+            if (occupe) return;
+            occupe = true;
+            txt.textContent = attente;
+            txt.style.color = "";
+            try { if (yield bioVerifier(bioL, c)) ouvrir(true); }
+            catch (e) {
+              txt.textContent = (e.name === "NotAllowedError" ? refus : e.message) + ". Touche pour réessayer.";
+              txt.style.color = "#ff6b6b";
+            }
+            occupe = false;
+          });
+          v.appendChild(b);
+          return b;
+        });
+        if (zones.length) setTimeout(() => { if (v.isConnected) zones[0].click(); }, 400);
+      }
       if (annulable) bouton(v, "Annuler", () => ouvrir(false));
       else bouton(v, "Oublié ? Se déconnecter", () => {
         if (!confirm("Tu seras déconnecté et le verrouillage sera retiré. Continuer ?")) return;
@@ -6214,7 +6248,18 @@ function creerCode(enLigne) {
     });
     return attente;
   }
-  const aMethode = (c) => !!((c.mode !== "local" && c.ligne && c.ligne.length) || (c.mode !== "ligne" && (c.code || c.mdp || c.schema)));
+  const bioVerifier = (enLigne, c) => __async(this, null, function* () {
+  if (enLigne) {
+    const o = yield sbFonction("passkey", { action: "defi" });
+    const r = yield navigator.credentials.get({ publicKey: Object.assign({}, o, { challenge: versOctets(o.challenge), allowCredentials: o.allowCredentials.map((k) => Object.assign({}, k, { id: versOctets(k.id) })) }) });
+    yield sbFonction("passkey", { action: "verifier", reponse: enJson(r, ["clientDataJSON", "authenticatorData", "signature", "userHandle"]) });
+    return true;
+  }
+  const id = Uint8Array.from(atob(c.bio.replace(/-/g, "+").replace(/_/g, "/")), (x) => x.charCodeAt(0));
+  yield navigator.credentials.get({ publicKey: { challenge: alea(32), allowCredentials: [{ type: "public-key", id }], userVerification: "required", timeout: 6e4 } });
+  return true;
+});
+const aMethode = (c) => !!((c.mode !== "local" && c.ligne && c.ligne.length) || (c.mode !== "ligne" && (c.code || c.mdp || c.schema)));
 const saisir = (t) => new Promise((fin) => {
   const e = ecran(80);
   titre(e, t);
@@ -6284,43 +6329,67 @@ window.secuEcran = function() {
         coche(!enLigne, "📱 Local (cet appareil)", () => __async(this, null, function* () { modifier((m) => { m.mode = "local"; }); }));
       }
       txt("Méthodes de verrouillage");
-      [["code", "Code (4 chiffres minimum)", "le code"], ["mdp", "Mot de passe (6 caractères minimum)", "le mot de passe"], ["schema", "Schéma", "le schéma"]].forEach(([type, texte, nom]) => coche(existe(type), texte, () => __async(this, null, function* () {
-        if (enLigne && type === "code") {
-          if (!existe(type)) { yield creerCode(true); return; }
-          if (!confirm("Retirer le code en ligne ?")) return;
-          const x = yield demanderCode("Code actuel", [4, 6, 8]);
-          if (!x) return;
-          if (!(yield sbRpc("code_retirer", { p_code: x }))) return toast("Code incorrect.");
-          localStorage.removeItem(cleCode());
-          toast("Code retiré ✅");
-          return;
-        }
-        if (existe(type)) {
-          if (!confirm("Retirer " + nom + " ?")) return;
-          if (!enLigne) return modifier((m) => { delete m[type]; });
+      const liste = [["code", "Code (4 chiffres minimum)"], ["mdp", "Mot de passe (6 caractères minimum)"], ["schema", "Schéma"]];
+      const actif = existe(c.actif) ? c.actif : (liste.find(([t]) => existe(t)) || [])[0];
+      if (actif !== c.actif) modifier((m) => { m.actif = actif; });
+      const verifie = (type) => __async(this, null, function* () {
+        const x = yield demander(type);
+        if (!x) return false;
+        const bon = enLigne ? yield sbRpc(type === "code" ? "code_verifier" : "verrou_verifier", type === "code" ? { p_code: x } : { p_type: type, p_secret: x }) : (yield sceller(x)) && true;
+        if (!bon) toast("Incorrect.");
+        return bon ? x : false;
+      });
+      liste.forEach(([type, texte]) => coche(actif === type, texte, () => __async(this, null, function* () {
+        if (actif === type) {
+          if (!confirm("Retirer cette méthode ?")) return;
+          if (!enLigne) return modifier((m) => { delete m[type]; delete m.actif; });
           const x = yield demander(type);
-          if (x && !(yield sbRpc("verrou_retirer", { p_type: type, p_secret: x }))) toast("Incorrect.");
-          return;
+          if (!x) return;
+          const ok = yield sbRpc(type === "code" ? "code_retirer" : "verrou_retirer", type === "code" ? { p_code: x } : { p_type: type, p_secret: x });
+          if (!ok) return toast("Incorrect.");
+          if (type === "code") localStorage.removeItem(cleCode());
+          return modifier((m) => { delete m.actif; m.ligne = (m.ligne || []).filter((t) => t !== type); });
         }
-        const x = yield nouveau(type);
-        if (!x) return;
-        if (enLigne) yield sbRpc("verrou_definir", { p_type: type, p_secret: x });
-        else { const h = yield sceller(x); modifier((m) => { m[type] = h; }); }
+        if (!existe(type)) {
+          if (enLigne && type === "code") yield creerCode(true);
+          else {
+            const x = yield nouveau(type);
+            if (!x) return;
+            if (enLigne) yield sbRpc("verrou_definir", { p_type: type, p_secret: x });
+            else { const h = yield sceller(x); modifier((m) => { m[type] = h; }); }
+          }
+        }
+        modifier((m) => { m.actif = type; });
       })));
       trait();
-      [["👆", "Empreinte digitale"], ["🙂", "Face ID"]].forEach(([icone, texte]) => coche(enLigne ? bioLigne : !!c.bio, icone + " " + texte, () => __async(this, null, function* () {
-        if (!gate) return toast("Crée d’abord un code, un mot de passe ou un schéma.", 4000);
-        if (enLigne) return yield empreinteEnLigne();
-        if (c.bio) return modifier((m) => { delete m.bio; });
-        const cred = yield navigator.credentials.create({ publicKey: {
-          challenge: alea(32), rp: { name: "Mes Cours" },
-          user: { id: alea(16), name: "Mes Cours", displayName: "Mes Cours" },
-          pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
-          authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
-          timeout: 6e4
-        } });
-        modifier((m) => { m.bio = b64(cred.rawId); });
-      })));
+      [["fp", "👆 Empreinte digitale"], ["face", "🙂 Face ID"]].forEach(([k, texte]) => {
+        const inscrit = enLigne ? bioLigne : !!c.bio, on = inscrit && c[k] !== false, autre = k === "fp" ? "face" : "fp";
+        coche(on, texte, () => __async(this, null, function* () {
+          if (on) {
+            const reste = c[autre] !== false;
+            modifier((m) => { m[k] = false; });
+            if (!reste) { if (enLigne) yield empreinteEnLigne(); else modifier((m) => { delete m.bio; }); }
+            return;
+          }
+          if (!gate) return toast("Crée d’abord un code, un mot de passe ou un schéma.", 4000);
+          if (k === "face" && !confirm("Le visage doit déjà être configuré dans les réglages du téléphone. Continuer ?")) return;
+          if (!inscrit) {
+            if (enLigne) {
+              window.preuveBio = () => actif === "code" ? codeSeul("Code pour confirmer") : verifie(actif);
+              try { yield empreinteEnLigne(); } finally { window.preuveBio = null; }
+              if (!localStorage.getItem("mescours_bio_ligne_" + uid)) return;
+            } else {
+              const cred = yield navigator.credentials.create({ publicKey: {
+                challenge: alea(32), rp: { name: "Mes Cours" }, user: { id: alea(16), name: "Mes Cours", displayName: "Mes Cours" },
+                pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+                authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" }, timeout: 6e4 } });
+              modifier((m) => { m.bio = b64(cred.rawId); });
+            }
+            modifier((m) => { m[autre] = false; });
+          }
+          modifier((m) => { m[k] = true; });
+        }));
+      });
       txt("Le téléphone choisit entre empreinte et visage.");
       trait();
       [["app", "Verrouiller toute l’application"], ["admin", "Verrouiller l’Administration"], ["peda", "Bloquer les paramètres pédagogiques"]].filter(([k]) => adm || k !== "admin").forEach(([k, texte]) => coche(c[k], texte, () => __async(this, null, function* () {
@@ -6522,8 +6591,11 @@ function empreinteEnLigne() {
       localStorage.removeItem(cleBio());
       return toast("Empreinte en ligne retirée.");
     }
-    if (!(yield sbRpc("code_etat")).existe) return toast("Crée d’abord ton code en ligne.", 4e3);
-    if (!(yield codeSeul("Code en ligne pour confirmer"))) return;
+    if (window.preuveBio) { if (!(yield window.preuveBio())) return; }
+    else {
+      if (!(yield sbRpc("code_etat")).existe) return toast("Crée d’abord ton code en ligne.", 4e3);
+      if (!(yield codeSeul("Code en ligne pour confirmer"))) return;
+    }
     const o = yield sbFonction("passkey", { action: "inscrire" });
     const c = yield navigator.credentials.create({ publicKey: __spreadProps(__spreadValues({}, o), {
       challenge: versOctets(o.challenge),

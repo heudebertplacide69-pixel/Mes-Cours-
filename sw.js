@@ -1,4 +1,4 @@
-const CACHE = "leconsquiz-v2";
+const CACHE = "leconsquiz-v4";
 const FICHIERS = ["./", "index.html", "manifest.json", "icone-192.png", "icone-512.png", "musique.mp3"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(FICHIERS.map((f) => c.add(f)))).then(() => self.skipWaiting()));
