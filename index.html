@@ -6031,7 +6031,7 @@ function creerCode(enLigne) {
     }
   }), 15e3);
   document.addEventListener("click", (e) => {
-    if (e.target.closest("#admOpen") && window.Notification && Notification.permission === "default") Notification.requestPermission();
+    if (e.target.closest("#admOpen") && window.Notification && Notification.permission === "default" && !localStorage.getItem("lq_notif_demande")) { localStorage.setItem("lq_notif_demande", "1"); Notification.requestPermission(); }
   });
 })();
 </script>
@@ -6285,7 +6285,16 @@ window.secuEcran = function() {
       }
       txt("Méthodes de verrouillage");
       [["code", "Code (4 chiffres minimum)", "le code"], ["mdp", "Mot de passe (6 caractères minimum)", "le mot de passe"], ["schema", "Schéma", "le schéma"]].forEach(([type, texte, nom]) => coche(existe(type), texte, () => __async(this, null, function* () {
-        if (enLigne && type === "code") { yield creerCode(true); return; }
+        if (enLigne && type === "code") {
+          if (!existe(type)) { yield creerCode(true); return; }
+          if (!confirm("Retirer le code en ligne ?")) return;
+          const x = yield demanderCode("Code actuel", [4, 6, 8]);
+          if (!x) return;
+          if (!(yield sbRpc("code_retirer", { p_code: x }))) return toast("Code incorrect.");
+          localStorage.removeItem(cleCode());
+          toast("Code retiré ✅");
+          return;
+        }
         if (existe(type)) {
           if (!confirm("Retirer " + nom + " ?")) return;
           if (!enLigne) return modifier((m) => { delete m[type]; });
@@ -7522,9 +7531,15 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 })();
 </script>
 <script>(function() {
+  let guet = null;
   const marquer = () => {
     var _a;
-    if (!((_a = history.state) == null ? void 0 : _a.mc)) history.pushState({ mc: 1 }, "");
+    if (window.CloseWatcher) {
+      if (!guet) {
+        guet = new CloseWatcher();
+        guet.onclose = () => { guet = null; retour(); };
+      }
+    } else if (!((_a = history.state) == null ? void 0 : _a.mc)) history.pushState({ mc: 1 }, "");
   };
   document.addEventListener("pointerup", marquer, true);
   const visible = (x) => x.getClientRects().length > 0;
@@ -7553,7 +7568,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     return false;
   }
   let sortie = false;
-  addEventListener("popstate", () => {
+  const retour = () => {
     if (sortie) return;
     if (reculer()) return marquer();
     marquer();
@@ -7565,12 +7580,15 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     f.querySelector("[data-oui]").onclick = () => {
       f.remove();
       sortie = true;
-      history.go(-2);
+      if (guet) { guet.destroy(); guet = null; }
+      history.go(window.CloseWatcher ? -1 : -2);
       window.close();
       setTimeout(() => toast("Appuie encore sur Retour pour quitter."), 500);
     };
     document.body.appendChild(f);
-  });
+  };
+  addEventListener("popstate", () => { if (!window.CloseWatcher) retour(); });
+  marquer();
 })();
 </script>
 <script>var __async = (__this, __arguments, generator) => {
