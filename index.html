@@ -7531,17 +7531,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 })();
 </script>
 <script>(function() {
-  let guet = null;
   const marquer = () => {
     var _a;
-    if (window.CloseWatcher) {
-      if (!guet) {
-        guet = new CloseWatcher();
-        guet.onclose = () => { guet = null; retour(); };
-      }
-    } else if (!((_a = history.state) == null ? void 0 : _a.mc)) history.pushState({ mc: 1 }, "");
+    if (!((_a = history.state) == null ? void 0 : _a.mc)) history.pushState({ mc: 1 }, "");
   };
-  document.addEventListener("pointerup", marquer, true);
+  ["pointerup", "touchend", "click"].forEach((t) => document.addEventListener(t, marquer, true));
   const visible = (x) => x.getClientRects().length > 0;
   const boutonRetour = (zone) => [...zone.querySelectorAll("button")].find((x) => visible(x) && (/^\s*[‹←✕✖×]|Retour|Fermer|Annuler/.test(x.textContent) || /Retour|Fermer/.test(x.getAttribute("aria-label") || "")));
   function reculer() {
@@ -7561,7 +7555,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       b.click();
       return true;
     }
-    if (state.route.name !== "courses") {
+    if (!["courses", "friends"].includes(state.route.name)) {
       go("courses");
       return true;
     }
@@ -7580,15 +7574,13 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     f.querySelector("[data-oui]").onclick = () => {
       f.remove();
       sortie = true;
-      if (guet) { guet.destroy(); guet = null; }
-      history.go(window.CloseWatcher ? -1 : -2);
+      history.go(-2);
       window.close();
       setTimeout(() => toast("Appuie encore sur Retour pour quitter."), 500);
     };
     document.body.appendChild(f);
   };
-  addEventListener("popstate", () => { if (!window.CloseWatcher) retour(); });
-  marquer();
+  addEventListener("popstate", retour);
 })();
 </script>
 <script>var __async = (__this, __arguments, generator) => {
