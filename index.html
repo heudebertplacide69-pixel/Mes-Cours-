@@ -2043,9 +2043,10 @@ function parChapitres(texte) {
       while (i < lignes.length && (!bloc || bloc.length + lignes[i].length < 12e3)) bloc += lignes[i++] + "\n";
       showLoading("Mise en page, partie " + n + "…");
       try {
+        window.lqDoc = true;
         const r = extractJSON(yield aiText({ system: 'Tu repères la structure d’un cours. Réponds en JSON {"titres":[{"ligne":"","niveau":1}]}. "ligne" recopie exactement une ligne de titre du texte. niveau 1 = chapitre du document (hors sommaire), 2 = grand point, 3 = sous-point. N’invente rien.', messages: [{ role: "user", content: bloc }], expectJson: true }));
         (r.titres || []).forEach((t) => { niveaux[cle(t.ligne)] = Number(t.niveau); });
-      } catch (e) {}
+      } catch (e) {} finally { window.lqDoc = false; }
     }
     const chapitres = [], derniere = {};
     lignes.forEach((l, i) => { derniere[cle(l)] = i; });
@@ -2728,10 +2729,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       <p><b>Sécurité :</b> les codes, mots de passe et schémas en ligne sont enregistrés sous forme chiffrée, avec le nombre d’erreurs pour bloquer les essais répétés. Ton empreinte et ton visage restent sur ton téléphone : l’application ne les reçoit jamais (en ligne, seule une clé publique est conservée).</p>
       <p><b>Amis, groupes et messages :</b> ta liste d’amis, tes groupes, tes messages et les leçons envoyées sont conservés sur Supabase.</p>
       <p><b>Quiz en ligne et points :</b> tes points, badges, participations, scores et ton nom visible dans les classements sont conservés sur Supabase.</p>
-      <p><b>Intelligence artificielle :</b> les textes, photos et fichiers que tu soumets sont envoyés au fournisseur utilisé (Google Gemini, DeepSeek, OpenRouter ou l’adresse que tu as configurée), selon ses règles. Le texte d’un PDF est lu sur ton téléphone puis envoyé par parties pour la mise en page et les quiz. L’accès spécial compte tes demandes. N’envoie pas d’informations personnelles ou confidentielles.</p>
+      <p><b>Intelligence artificielle :</b> les textes, photos et fichiers que tu soumets sont envoyés à des services d’intelligence artificielle externes (ou à l’adresse que tu as configurée), selon leurs règles. Le texte d’un PDF est lu sur ton téléphone puis envoyé par parties pour la mise en page et les quiz. L’accès spécial compte tes demandes. N’envoie pas d’informations personnelles ou confidentielles.</p>
       <p><b>Forfaits :</b> ta formule et sa date de fin sont conservées sur Supabase. Aucun paiement n’est proposé pour le moment.</p>
       <p><b>Services techniques :</b> l’application est hébergée sur GitHub Pages et peut charger des outils depuis des services externes (par exemple le lecteur PDF depuis cdnjs). Ces services peuvent recevoir ton adresse IP.</p>
       <p><b>Suppression :</b> pour supprimer ton compte et ses données en ligne, envoie ta demande dans « Social » puis « Messages des utilisateurs » (1 message par jour), depuis le compte à supprimer. Si tu ne peux plus te connecter, écris à <a href="mailto:leconsquiz@gmail.com">leconsquiz@gmail.com</a>.</p>
+      <p><b>Texte complet :</b> <a href="politique.html" target="_blank" rel="noopener">politique de confidentialité</a>.</p>
       <h3>📜 Conditions d’utilisation</h3>
       <p><b>Utilisation :</b> l’application sert à apprendre et réviser. Respecte les autres : pas d’insultes, de harcèlement, de triche organisée ni de contenu illégal.</p>
       <p><b>Tes contenus :</b> n’importe que des documents que tu as le droit d’utiliser.</p>
@@ -2757,6 +2759,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     about: `<h3>ℹ️ À propos</h3>
       <p><b>Application :</b> LeçonsQuiz (Mes Cours)<br><b>Version :</b> 3.0, version d’essai gratuite (offres payantes pas encore disponibles)<br>Développée par Heudebert Placide<br>© 2027 Heudebert Placide. Tous droits réservés.</p>
       <p>Crée tes leçons à partir d’un texte, d’une photo ou d’un PDF, organise-les en chapitres, révise avec des quiz variés et des flashcards, suis ta progression et pose tes questions au tuteur IA.</p>
+      <p><b>Politique de confidentialité :</b> <a href="politique.html" target="_blank" rel="noopener">lire la version complète</a>.</p>
       <p><b>Musique de fond :</b> « Calm Piano Ambient Background », Universfield (Pixabay, Pixabay Content License). Aucun droit exclusif sur cette composition n’est revendiqué.</p>`
   };
   function layout() {
@@ -2799,7 +2802,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       const admin = yield estAdmin();
       window.SB_IA = URL_SB; window.SB_CLE = KEY;
       window.jetonIA = () => __async(this, null, function* () { if (Date.now() / 1e3 > session.expires_at - 60) keep(yield api("/auth/v1/token?grant_type=refresh_token", { refresh_token: session.refresh_token })); return session.access_token; });
-      if (!admin && !s.keys[s.provider] && !s.keys.gemini) { const sp = req.image && !localStorage.getItem("lq_essai_ok") && !(confirm("Utiliser l’essai gratuit de l’IA Gemini pour cette photo ou ce PDF ?\nAnnuler : une autre IA gratuite sera utilisée.") && (localStorage.setItem("lq_essai_ok", "1"), true)) ? { msg: "" } : yield window.iaSpeciale(req); if (sp.text) return sp.text; window.iaMsg = sp.msg; }
+      if (!admin && !s.keys[s.provider] && !s.keys.gemini) { const sp = !(req.image || window.lqDoc) || !localStorage.getItem("lq_essai15") && !(confirm("⚠️ Utilisation spéciale limitée\n\nL’essai gratuit donne 15 demandes, réservées au traitement des images et des PDF. Un long PDF peut en utiliser plusieurs.\n\nOK : l’utiliser.\nAnnuler : une autre IA gratuite sera utilisée.") && (localStorage.setItem("lq_essai15", "1"), true)) ? { msg: "" } : yield window.iaSpeciale(req); if (sp.text) return sp.text; window.iaMsg = sp.msg; }
       if (admin && !s.keys[s.provider] && !s.keys.gemini) {
         const res = yield fetch(URL_SB + "/functions/v1/ia-admin", {
           method: "POST",
@@ -6197,7 +6200,12 @@ function creerCode(enLigne) {
         try { if (yield verifier()) ouvrir(true); } catch (e) { toast(e.message, 4000); }
       }));
       if (ligne.includes("code") && ok("code")) distant("☁️ Code", () => codeSeul("Code en ligne"));
-      if (ligne.includes("mdp") && ok("mdp")) distant("☁️ Mot de passe", () => verifierSecret("mdp"));
+      if (ligne.includes("mdp") && ok("mdp")) distant("☁️ Mot de passe", () => __async(this, null, function* () {
+        if (c.fp !== false && !!uid && localStorage.getItem("mescours_bio_ligne_" + uid)) window.lqRaccourci = () => bioVerifier(true, c).then(() => ouvrir(true));
+        const attente2 = verifierSecret("mdp");
+        window.lqRaccourci = null;
+        return yield attente2;
+      }));
       if (ligne.includes("schema") && ok("schema")) distant("☁️ Schéma", () => verifierSecret("schema"));
       if (local && c.schema && ok("schema")) grille(v, (t) => essayer(t, c.schema));
       if (local && c.mdp && ok("mdp")) champ(v, "Déverrouiller", (t) => essayer(t, c.mdp));
@@ -6262,6 +6270,8 @@ const aMethode = (c) => !!((c.mode !== "local" && c.ligne && c.ligne.length) || 
 const saisir = (t) => new Promise((fin) => {
   const e = ecran(80);
   titre(e, t);
+  const raccourci = window.lqRaccourci;
+  if (raccourci) bouton(e, "👆 Utiliser l’empreinte", () => raccourci().then(() => { e.remove(); fin(null); }).catch(() => toast("Empreinte non reconnue ou annulée.")));
   champ(e, "Valider", (x) => { e.remove(); fin(x); });
   bouton(e, "Annuler", () => { e.remove(); fin(null); });
 });
