@@ -1067,10 +1067,10 @@ function normalizeQuestions(qs) {
   if (!Array.isArray(qs)) return [];
   const out = [];
   for (const q of qs) {
-    if (q.type === "text") {
+    if (q.type === "text" || q.type === "draw") {
       const attendu = String(q.reponse || (typeof q.answer === "string" ? q.answer : "")).trim();
       const texte = String(q.question || "").trim();
-      if (attendu && texte) out.push({ id: uid(), type: "text", kind: "text", question: texte, options: [], answer: [], reponse: attendu, explanation: String(q.explanation || "").trim() });
+      if (attendu && texte) out.push({ id: uid(), type: q.type, kind: q.type, question: texte, options: [], answer: [], reponse: attendu, explanation: String(q.explanation || "").trim() });
       continue;
     }
     const options = q.type === "truefalse" ? ["Vrai", "Faux"] : Array.isArray(q.options) ? q.options.map((o) => String(o)) : [];
@@ -1535,7 +1535,7 @@ function renderScan() {
 
       <div class="src-grid">
         <button class="src-btn ${pf && pf.type === "image" ? "active" : ""}" data-act="pick-image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/></svg><span>Photo</span></button>
-        <button class="src-btn ${pf && (pf.type === "pdf" || pf.type === "txt") ? "active" : ""}" data-act="pick-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg><span>PDF / TXT</span></button>
+        <button class="src-btn ${pf && (pf.type === "pdf" || pf.type === "txt") ? "active" : ""}" data-act="pick-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg><span>PDF / TXT / DOC</span></button>
         <button class="src-btn" data-act="focus-text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><span>Texte</span></button>
       </div>
 
@@ -1548,7 +1548,7 @@ function renderScan() {
       <textarea id="scanText" rows="6" placeholder="Colle ici ta leçon, ton cours ou ton sujet…"></textarea>
 
       <button class="primary" data-act="generate">✨ Générer la leçon + le quiz</button>
-      <div class="muted small" style="text-align:center;">Fournisseur actif : <strong>${providerLabel()}</strong></div>
+      
     </div>
   `;
 }
@@ -2011,6 +2011,33 @@ function readFileAsText(file) {
     fr.readAsText(file);
   });
 }
+function texteBureau(f) {
+  return __async(this, null, function* () {
+    if (!window.JSZip) yield new Promise((ok, non) => {
+      const x = document.createElement("script");
+      x.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+      x.onload = ok;
+      x.onerror = () => non(new Error("Connexion nécessaire pour lire ce document."));
+      document.head.appendChild(x);
+    });
+    const zip = yield JSZip.loadAsync(f), num = (n) => Number((n.match(/(\d+)\.xml$/) || [])[1] || 0);
+    const noms = Object.keys(zip.files).filter((n) => /^(word\/document|content)\.xml$|^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => num(a) - num(b));
+    let t = "";
+    for (const n of noms) {
+      const doc = new DOMParser().parseFromString(yield zip.file(n).async("string"), "application/xml");
+      doc.querySelectorAll("*").forEach((el) => {
+        if (el.localName === "p" || el.localName === "h") {
+          const odf = /opendocument/.test(el.namespaceURI);
+          const ligne = odf ? el.textContent : [...el.getElementsByTagName("*")].map((x) => x.localName === "t" ? x.textContent : x.localName === "tab" || x.localName === "br" ? " " : "").join("");
+          if (ligne.trim()) t += ligne + "\n";
+        }
+      });
+      t += "\n";
+    }
+    if (!t.trim()) throw new Error("Aucun texte trouvé dans ce document.");
+    return t.trim();
+  });
+}
 function textePdf(data) {
   return __async(this, null, function* () {
     try {
@@ -2295,7 +2322,7 @@ Explique-moi clairement pourquoi c'est la bonne réponse, pourquoi les autres so
     }
     case "pick-pdf": {
       const inp = $("#fileInput");
-      inp.accept = ".pdf,.txt,application/pdf,text/plain";
+      inp.accept = ".pdf,.txt,.doc,.docx,.pptx,.ppsx,.odt,.odp,application/pdf,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.presentationml.slideshow,application/vnd.oasis.opendocument.text,application/vnd.oasis.opendocument.presentation";
       inp.value = "";
       inp.onchange = () => __async(this, null, function* () {
         var _a2;
@@ -2304,7 +2331,10 @@ Explique-moi clairement pourquoi c'est la bonne réponse, pourquoi les autres so
         try {
           showLoading("Lecture du fichier…");
           const isTxt = /\.txt$/i.test(f.name) || f.type === "text/plain";
-          if (isTxt) {
+          if (/\.(doc|ppt|pps)$/i.test(f.name)) throw new Error("Ancien format : enregistre-le en .docx, .pptx, .ppsx ou PDF.");
+          if (/\.(docx|pptx|ppsx|odt|odp)$/i.test(f.name)) {
+            state.pendingFile = { type: "txt", name: f.name, text: yield texteBureau(f) };
+          } else if (isTxt) {
             const text = yield readFileAsText(f);
             state.pendingFile = { type: "txt", name: f.name, text };
           } else {
@@ -6901,6 +6931,10 @@ IMPORTANT : rédige tout le contenu en ${langue === "en" ? "anglais" : "espagnol
       if (!net(q.question)) err.push(n + "intitulé vide.");
       else if (vues.has(net(q.question))) err.push(n + "question en double.");
       vues.add(net(q.question));
+      if (q.type === "text" || q.type === "draw") {
+        if (!net(q.reponse)) err.push(n + "réponse de référence manquante.");
+        return;
+      }
       if (pleines.length < 2) err.push(n + "il faut au moins 2 réponses.");
       if (new Set(pleines).size < pleines.length) err.push(n + "réponses en double.");
       if (!bonnes) err.push(n + "aucune bonne réponse cochée.");
@@ -8769,6 +8803,50 @@ ${dessin ? "La réponse est sur la photo." : "Réponse de l’élève : " + sais
     });
   }
   document.addEventListener("click", (e) => __async(this, null, function* () {
+    const bouton = e.target.closest("[data-autofix]");
+    if (!bouton || !state.draft) return;
+    const d = state.draft, [k, i] = bouton.dataset.autofix.split(":"), notes = JSON.stringify(window.lqRemarques || []);
+    const fenetre = bouton.closest(".sheet");
+    if (fenetre) fenetre.remove();
+    try {
+      yield quotaVerif();
+      const regle = "Corrige les erreurs signalées, l’orthographe et les mots coupés (ex. « act uel »). Garde la langue et le sens, n’invente rien. ";
+      if (k === "s") {
+        const parts = [];
+        for (let r = d.content || ""; r; ) {
+          let n = r.length <= 6e3 ? r.length : r.lastIndexOf("\n", 6e3);
+          if (n < 2e3) n = Math.min(6e3, r.length);
+          parts.push(r.slice(0, n));
+          r = r.slice(n);
+        }
+        let gardees = 0;
+        for (let j = 0; j < parts.length; j++) {
+          showLoading("Correction " + (j + 1) + " / " + parts.length + "…");
+          try {
+            const x = yield iaJSON(regle + "Ne résume pas et garde la mise en forme (###, ##, -). Réponds en JSON : {\"texte\":\"...\"}. Remarques : " + notes, parts[j]);
+            if (typeof x.texte === "string" && x.texte.length > parts[j].length * 0.8) parts[j] = x.texte.replace(/\n*$/, "") + (parts[j].match(/\n*$/)[0]);
+            else gardees++;
+          } catch (err) { gardees++; }
+        }
+        d.content = parts.join("");
+        toast(gardees ? gardees + " partie(s) non corrigée(s). Relis puis enregistre." : "Texte corrigé ✅ Relis puis enregistre.", 5e3);
+      } else {
+        showLoading("Correction…");
+        const cible = k === "q" ? d.questions[i] : d.cards[i];
+        const x = yield iaJSON(regle + "Réponds en JSON avec exactement les mêmes champs que l’objet reçu. Remarques : " + notes, JSON.stringify(cible));
+        (k === "q" ? ["question", "options", "answer", "reponse", "explanation"] : ["front", "back"]).forEach((champ) => {
+          if (x[champ] != null && typeof x[champ] === typeof cible[champ] && Array.isArray(x[champ]) === Array.isArray(cible[champ])) cible[champ] = x[champ];
+        });
+        toast("Corrigé ✅ Relis puis enregistre.", 4e3);
+      }
+      renderEditForm();
+    } catch (x) {
+      toast(x.message);
+    } finally {
+      hideLoading();
+    }
+  }));
+  document.addEventListener("click", (e) => __async(this, null, function* () {
     if (e.target.closest("[data-mis]")) return gestion().catch((x) => toast(x.message));
     const b = e.target.closest("[data-chk]");
     if (!b || !state.draft) return;
@@ -8777,7 +8855,8 @@ ${dessin ? "La réponse est sur la photo." : "Réponse de l’élève : " + sais
     try {
       yield quotaVerif();
       const r = yield iaJSON("Vérifie " + { s: "ce sujet de leçon", q: "cette question et ses réponses", c: "cette flashcard" }[k] + ' : erreurs, ambiguïtés, niveau. Réponds en JSON : {"remarques":["..."]}', JSON.stringify(v));
-      feuille(`<h3>🔍 Vérification</h3>${(r.remarques || []).map((t) => `<p>• ${esc(String(t))}</p>`).join("") || "<p>✅ Aucune erreur détectée.</p>"}`);
+      feuille(`<h3>🔍 Vérification</h3>${(r.remarques || []).map((t) => `<p>• ${esc(String(t))}</p>`).join("") || "<p>✅ Aucune erreur détectée.</p>"}${(r.remarques || []).length ? `<button type="button" class="primary" data-autofix="${b.dataset.chk}">🪄 Corriger automatiquement</button>` : ""}`);
+      window.lqRemarques = r.remarques || [];
     } catch (x) {
       toast(x.message);
     } finally {
