@@ -4772,22 +4772,59 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     });
   }
   const avatar = (m) => /^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(m.photo || "") ? `<img src="${m.photo}" alt="" style="width:46px;height:46px;border-radius:50%;object-fit:cover;flex-shrink:0">` : `<span style="width:46px;height:46px;border-radius:50%;background:#7c4dff;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-weight:700">${esc((m.nom || "?").trim().charAt(0).toUpperCase())}</span>`;
+  const identite = (nom) => {
+    const l = String(nom || "").split("\n"), ident = l.find((x) => /^(user \d+|admin)$/.test(x)) || "";
+    const vrai = (l.find((x) => x.startsWith("Vrai nom : ")) || "").slice(11);
+    const titre = l.find((x) => x && x !== ident && !x.startsWith("Vrai nom : ")) || vrai || ident || "Utilisateur";
+    return { titre, detail: [vrai && vrai !== titre ? vrai : "", ident !== titre ? ident : ""].filter(Boolean).join(" · ") };
+  };
+  const personne = (m, role, moi) => {
+    const p = identite(m.nom);
+    return `${avatar({ photo: m.photo, nom: p.titre })}<span style="flex:1;min-width:0;text-align:left"><b style="display:block;overflow-wrap:anywhere">${esc(p.titre)}${moi ? " (toi)" : ""}</b><small class="muted">${esc([role, p.detail].filter(Boolean).join(" · "))}</small></span>`;
+  };
   const gx = (texte, action, id) => `<button type="button" class="ghost" data-gx="${action}" data-id="${esc(id)}">${texte}</button>`;
+  const LIGNE = "display:flex;gap:10px;align-items:center;padding:8px 0";
+  let ajoutOuvert = false, etat = null;
+  function candidats(q2) {
+    return __async(this, null, function* () {
+      const zone = document.getElementById("grpAutres");
+      if (!zone || !etat) return;
+      const vus = new Set(etat.membres), cherche = (q2 || "").trim().toLowerCase(), liste = [];
+      etat.amis.forEach((f) => {
+        if (!vus.has(f.ami) && (!cherche || String(f.nom).toLowerCase().includes(cherche))) { vus.add(f.ami); liste.push({ id: f.ami, nom: f.nom, ami: true }); }
+      });
+      if (etat.niveau3) (yield sbRpc("grp_annuaire", { p_q: cherche })).forEach((u) => {
+        if (!vus.has(u.id)) { vus.add(u.id); liste.push(u); }
+      });
+      if (!zone.isConnected) return;
+      zone.innerHTML = liste.map((u) => `<div style="${LIGNE}">${personne(u, u.ami ? "Ami" : "")}${u.ami ? "" : `<button type="button" class="ghost" data-gx="ami" data-id="${esc(u.id)}" style="width:auto" aria-label="Demander en ami">🤝</button>`}<button type="button" class="primary" data-gx="ajouter" data-id="${esc(u.id)}" style="width:auto" aria-label="Ajouter au groupe">➕</button></div>`).join("") || '<p class="muted">Personne à ajouter.</p>';
+    });
+  }
   function showMembers() {
     return __async(this, null, function* () {
       clearInterval(timer);
       let info = null;
       try { info = (yield sbRpc("grp_infos"))[group.id]; } catch (e) {}
-      const liste = info ? info.membres || [] : members, me = sbUser().id;
-      const chef = info ? !info.natif && (info.createur || info.chef) : group.admin;
+      const liste = (info ? info.membres || [] : members).slice().sort((x, y) => (y.createur ? 2 : y.chef ? 1 : 0) - (x.createur ? 2 : x.chef ? 1 : 0)), me = sbUser().id;
+      const createur = !!info && !info.natif && info.createur, chef = info ? !info.natif && (info.createur || info.chef) : group.admin;
       const niveau3 = !!info && !info.natif && (yield sbRpc("admin_moi").then((x) => (x.droits || []).includes("moderer")).catch(() => false));
       const peut = chef || niveau3;
-      const others = peut ? (yield friends()).filter((f) => !liste.some((m) => m.id === f.ami)) : [];
-      show(`${head("Membres (" + liste.length + ")", group.nom, "open")}<div style="padding:12px;display:flex;flex-direction:column;gap:8px">
-      ${liste.map((m) => `<div style="display:flex;gap:10px;align-items:center">${avatar(m)}<div style="min-width:0">${m.createur ? "<b>👑 Admin principal</b>" : m.chef ? "<b>⭐ Admin du groupe</b>" : ""}<div style="white-space:pre-line">${esc(m.nom)}${m.id === me ? " (toi)" : ""}</div></div></div>${m.id !== me && info && info.createur && !info.natif ? gx(m.chef ? "Retirer le rôle d’admin" : "⭐ Nommer admin du groupe", m.chef ? "destituer" : "nommer", m.id) : ""}${m.id !== me && peut && !m.createur && (!m.chef || info && info.createur) ? gx("Retirer du groupe", "retirer", m.id) : ""}`).join("")}
-      ${peut ? "<h3>Ajouter</h3>" + (info ? others.map((f) => gx("➕ " + esc(f.nom || "Ami"), "ajouter", f.ami)).join("") || "<p>Aucun autre ami à ajouter.</p>" : checks(others) + btn("Ajouter au groupe", "invite")) : ""}
-      ${niveau3 ? gx("👥 Autres utilisateurs", "autres", "") + '<div id="grpAutres" style="display:flex;flex-direction:column;gap:8px"></div>' : ""}
+      etat = { membres: liste.map((m) => m.id), amis: peut ? yield friends() : [], niveau3 };
+      show(`${head("Membres (" + liste.length + ")", group.nom, "open")}<div style="padding:12px;display:flex;flex-direction:column;gap:6px">
+      ${peut && info ? `<details id="grpAjout" ${ajoutOuvert ? "open" : ""}><summary class="primary" style="list-style:none;text-align:center;padding:12px;border-radius:14px;font-weight:700;background:var(--accent,#25d366);color:#fff">➕ Ajouter des membres</summary><input id="grpCherche" placeholder="🔎 Rechercher un nom" style="margin-top:8px"><div id="grpAutres"></div></details>` : ""}
+      ${peut && !info ? checks(etat.amis.filter((f) => !etat.membres.includes(f.ami))) + btn("Ajouter au groupe", "invite") : ""}
+      ${liste.map((m) => {
+        const role = m.createur ? "👑 Admin principal" : m.chef ? "⭐ Admin" : "";
+        const actions = m.id === me ? "" : (createur ? gx(m.chef ? "Retirer le rôle d’admin" : "⭐ Nommer admin du groupe", m.chef ? "destituer" : "nommer", m.id) : "") + (peut && !m.createur && (!m.chef || createur) ? gx("🚫 Retirer du groupe", "retirer", m.id) : "");
+        return actions ? `<details><summary style="list-style:none;${LIGNE}">${personne(m, role)}<span aria-hidden="true" style="font-size:22px">⋮</span></summary>${actions}</details>` : `<div style="${LIGNE}">${personne(m, role, m.id === me)}</div>`;
+      }).join("")}
       ${btn(group.admin ? "🗑️ Supprimer le groupe" : "🚪 Quitter le groupe", "leave")}</div>`);
+      const bloc = document.getElementById("grpAjout");
+      if (!bloc) return;
+      let attente = null;
+      bloc.addEventListener("toggle", () => { ajoutOuvert = bloc.open; });
+      document.getElementById("grpCherche").oninput = (ev) => { clearTimeout(attente); attente = setTimeout(() => candidats(ev.target.value).catch((x) => toast(x.message)), 300); };
+      yield candidats("").catch((x) => toast(x.message));
     });
   }
   document.addEventListener("click", (e) => __async(this, null, function* () {
@@ -4795,12 +4832,6 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (!b || !group) return;
     const a = b.dataset.gx, id = b.dataset.id;
     try {
-      if (a === "autres" || a === "chercher") {
-        const zone = document.getElementById("grpAutres"), q2 = (document.getElementById("grpCherche") || {}).value || "";
-        const trouves = yield sbRpc("grp_annuaire", { p_q: q2 });
-        zone.innerHTML = `<input id="grpCherche" placeholder="Rechercher un utilisateur" value="${esc(q2)}">${gx("🔎 Rechercher", "chercher", "")}` + trouves.map((u) => `<div style="white-space:pre-line">${esc(u.nom)}</div>${gx("➕ Ajouter au groupe", "ajouter", u.id)}${gx("🤝 Demander en ami", "ami", u.id)}`).join("");
-        return;
-      }
       if (a === "ami") return toast(yield sbRpc("admin_ami_demander", { p_u: id }));
       if (a === "retirer") {
         if (!confirm("Retirer ce membre ?")) return;
