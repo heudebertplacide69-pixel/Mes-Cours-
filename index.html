@@ -1,6 +1,28 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<script>
+// Leçons et progression séparées par compte (avant le chargement de l'application).
+(function(){
+  var DONNEES=["leconsquiz_v1","mescours_progress","lq_lu","lq_quiz"],PROPRIO="lq_proprio";
+  function lire(k){try{return localStorage.getItem(k)}catch(e){return null}}
+  window.lqCompte=function(uid){
+    var avant=lire(PROPRIO);
+    if(!uid||avant===uid)return false;
+    try{
+      if(avant){
+        var commun={};try{commun=JSON.parse(lire("leconsquiz_v1")).settings||{}}catch(e){}
+        DONNEES.forEach(function(k){var v=lire(k);if(v===null)localStorage.removeItem(k+"@"+avant);else localStorage.setItem(k+"@"+avant,v)});
+        DONNEES.forEach(function(k){var v=lire(k+"@"+uid);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);localStorage.removeItem(k+"@"+uid)});
+        if(lire("leconsquiz_v1")===null){commun.keys={};localStorage.setItem("leconsquiz_v1",JSON.stringify({settings:commun,lessons:[],chat:[]}))}
+      }
+      localStorage.setItem(PROPRIO,uid);
+    }catch(e){return false}
+    return !!avant;
+  };
+  try{var s=JSON.parse(lire("mescours_session"));if(s&&s.user)window.lqCompte(s.user.id)}catch(e){}
+})();
+</script>
 <script>(function(w){var rien=function(){};
 if(!w.speechSynthesis){w.speechSynthesis={absent:true,speak:function(u){if(window.toast)toast('La lecture vocale n’est pas disponible sur ce navigateur.');if(u&&u.onend)setTimeout(u.onend,0)},cancel:rien,pause:rien,resume:rien,getVoices:function(){return[]},addEventListener:rien,removeEventListener:rien,speaking:false,paused:false,pending:false}}
 if(!w.SpeechSynthesisUtterance)w.SpeechSynthesisUtterance=function(t){this.text=t};
@@ -2616,6 +2638,14 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   } catch (e) {
   }
   function keep(s) {
+    if (s && s.user && window.lqCompte(s.user.id)) {
+      // Autre compte : plus aucune écriture avec les anciennes données, puis rechargement.
+      save = function() {};
+      window.addProgress = function() {};
+      window.noteQuiz = function() {};
+      try { localStorage.setItem(STORE, JSON.stringify(s)); } catch (e) {}
+      location.reload();
+    }
     session = s;
     if (!s) role = "";
     try {
@@ -4741,17 +4771,49 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       q("#grpFeed").scrollTop = 1e9;
     });
   }
+  const avatar = (m) => /^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(m.photo || "") ? `<img src="${m.photo}" alt="" style="width:46px;height:46px;border-radius:50%;object-fit:cover;flex-shrink:0">` : `<span style="width:46px;height:46px;border-radius:50%;background:#7c4dff;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-weight:700">${esc((m.nom || "?").trim().charAt(0).toUpperCase())}</span>`;
+  const gx = (texte, action, id) => `<button type="button" class="ghost" data-gx="${action}" data-id="${esc(id)}">${texte}</button>`;
   function showMembers() {
     return __async(this, null, function* () {
       clearInterval(timer);
-      const others = group.admin ? (yield friends()).filter((f) => !members.some((m) => m.id === f.ami)) : [];
-      const me = sbUser().id;
-      show(`${head("Membres", group.nom, "open")}<div style="padding:12px;display:flex;flex-direction:column;gap:8px">
-      ${members.map((m) => `<p>${esc(m.nom)}${m.id === me ? " (toi)" : group.admin ? " " + btn("Retirer", "kick", m.id) : ""}</p>`).join("")}
-      ${group.admin ? "<h3>Ajouter</h3>" + checks(others) + btn("Ajouter au groupe", "invite") : ""}
+      let info = null;
+      try { info = (yield sbRpc("grp_infos"))[group.id]; } catch (e) {}
+      const liste = info ? info.membres || [] : members, me = sbUser().id;
+      const chef = info ? !info.natif && (info.createur || info.chef) : group.admin;
+      const niveau3 = !!info && !info.natif && (yield sbRpc("admin_moi").then((x) => (x.droits || []).includes("moderer")).catch(() => false));
+      const peut = chef || niveau3;
+      const others = peut ? (yield friends()).filter((f) => !liste.some((m) => m.id === f.ami)) : [];
+      show(`${head("Membres (" + liste.length + ")", group.nom, "open")}<div style="padding:12px;display:flex;flex-direction:column;gap:8px">
+      ${liste.map((m) => `<div style="display:flex;gap:10px;align-items:center">${avatar(m)}<div style="min-width:0">${m.createur ? "<b>👑 Admin principal</b>" : m.chef ? "<b>⭐ Admin du groupe</b>" : ""}<div style="white-space:pre-line">${esc(m.nom)}${m.id === me ? " (toi)" : ""}</div></div></div>${m.id !== me && info && info.createur && !info.natif ? gx(m.chef ? "Retirer le rôle d’admin" : "⭐ Nommer admin du groupe", m.chef ? "destituer" : "nommer", m.id) : ""}${m.id !== me && peut && !m.createur && (!m.chef || info && info.createur) ? gx("Retirer du groupe", "retirer", m.id) : ""}`).join("")}
+      ${peut ? "<h3>Ajouter</h3>" + (info ? others.map((f) => gx("➕ " + esc(f.nom || "Ami"), "ajouter", f.ami)).join("") || "<p>Aucun autre ami à ajouter.</p>" : checks(others) + btn("Ajouter au groupe", "invite")) : ""}
+      ${niveau3 ? gx("👥 Autres utilisateurs", "autres", "") + '<div id="grpAutres" style="display:flex;flex-direction:column;gap:8px"></div>' : ""}
       ${btn(group.admin ? "🗑️ Supprimer le groupe" : "🚪 Quitter le groupe", "leave")}</div>`);
     });
   }
+  document.addEventListener("click", (e) => __async(this, null, function* () {
+    const b = e.target.closest("[data-gx]");
+    if (!b || !group) return;
+    const a = b.dataset.gx, id = b.dataset.id;
+    try {
+      if (a === "autres" || a === "chercher") {
+        const zone = document.getElementById("grpAutres"), q2 = (document.getElementById("grpCherche") || {}).value || "";
+        const trouves = yield sbRpc("grp_annuaire", { p_q: q2 });
+        zone.innerHTML = `<input id="grpCherche" placeholder="Rechercher un utilisateur" value="${esc(q2)}">${gx("🔎 Rechercher", "chercher", "")}` + trouves.map((u) => `<div style="white-space:pre-line">${esc(u.nom)}</div>${gx("➕ Ajouter au groupe", "ajouter", u.id)}${gx("🤝 Demander en ami", "ami", u.id)}`).join("");
+        return;
+      }
+      if (a === "ami") return toast(yield sbRpc("admin_ami_demander", { p_u: id }));
+      if (a === "retirer") {
+        if (!confirm("Retirer ce membre ?")) return;
+        yield sbRpc("grp_chef_retirer", { p_g: group.id, p_u: id });
+      } else if (a === "ajouter") yield sbRpc("grp_chef_ajouter", { p_g: group.id, p_u: id });
+      else yield sbRpc("grp_nommer", { p_g: group.id, p_u: id, p_chef: a === "nommer" });
+      yield open(true);
+      clearInterval(timer);
+      yield showMembers();
+    } catch (x) {
+      toast(x.message, 4500);
+    }
+  }), true);
   function watch() {
     clearInterval(timer);
     timer = setInterval(() => {
@@ -4828,7 +4890,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const search = document.getElementById("amiFind");
     if (!search || document.getElementById("grpNew")) return;
     const list = search.nextElementSibling;
-    list.insertAdjacentHTML("afterbegin", '<span id="grpNew" data-grp="marque" hidden></span>' + groups.map((g) => `<button class="row" data-grp="open" data-id="${g.id}" style="background:rgba(124,77,255,.14)"><i style="background:#7c4dff">👥</i><span><b style="color:#a98bff">${esc(g.nom)}</b><small>Groupe</small></span></button>`).join(""));
+    list.insertAdjacentHTML("afterbegin", '<span id="grpNew" data-grp="marque" hidden></span>' + groups.map((g) => `<button class="row" data-grp="open" data-id="${g.id}" style="background:rgba(124,77,255,.14)"><i style="background:#7c4dff">👥</i><span><b style="color:#a98bff">${esc(g.nom)}</b><small data-grpnb="${g.id}">Groupe</small></span></button>`).join(""));
   }
   function refresh() {
     return __async(this, null, function* () {
@@ -5007,6 +5069,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     show(`${btn(direct ? "✕ Fermer" : "‹ Retour", direct ? "close" : "list")}<h3>${esc(u.nom)}</h3><p>${u.admin ? "Administrateur" : "Utilisateur"}${u.statut ? " · " + esc(u.statut) : ""}</p>
       ${lines(u.compte)}${lines(u.fiche)}${u.admin ? "" : `<p><b>Classement :</b> ${classes().findIndex((x) => x.id === id) + 1} sur ${classes().length}</p>`}${u.compte ? `<p><b>Progression :</b> ${u.quiz} quiz, ${u.bons}/${u.total} (${rate(u)} %)</p>` : ""}
       ${!self && me.droits.includes("contacter") ? btn("💬 Contacter", "contact", id) : ""}
+      ${!self && me.droits.includes("moderer") ? `<button type="button" class="ghost" data-amiadm="${esc(id)}">🤝 Demander en ami</button>` : ""}
       ${!main && !self && (me.droits.includes("moderer") || ((_a = me.speciales) == null ? void 0 : _a.includes("moderer")) && !u.admin) && (!u.admin || me.principal) ? btn("⛔ Bloquer (messages et IA)", "bloque", id) + btn("🔨 Bannir", "banni", id) + btn("✅ Réactiver", "actif", id) : ""}
       ${!me.principal && !u.admin && ((_b = me.speciales) == null ? void 0 : _b.includes("nommer")) ? btn("⏳ Nommer administrateur (autorisation spéciale)", "nomsp", id) : ""}
       ${!main && me.principal ? `<h3>Rôle d’administrateur</h3>
@@ -9483,5 +9546,11 @@ new MutationObserver(function(){outils();decorer()}).observe(document.body,{chil
 })();</script>
 <script>setTimeout(function(){var d=new Date(),a=d.getFullYear();try{
 if(d.getMonth()===0&&d.getDate()<=15&&localStorage.getItem("tutoVu2")&&localStorage.getItem("lq_voeux")!==String(a)){localStorage.setItem("lq_voeux",String(a));toast("🎉 Bonne année "+a+" à toi !",6000)}}catch(e){}},2500);</script>
+<script>(function(){var enregistrer=save;save=function(){var p=localStorage.getItem("lq_proprio");if(p)state.lessons.forEach(function(l){if(!l.proprietaire)l.proprietaire=p});enregistrer()};save()})();</script>
+<script>(function(){var cache=null,quand=0;
+setInterval(function(){var l=document.querySelectorAll("[data-grpnb]:not([data-fait])");if(!l.length)return;
+if(!cache||Date.now()-quand>15000){quand=Date.now();cache=sbRpc("grp_infos").catch(function(){return{}})}
+cache.then(function(i){l.forEach(function(e){var g=i[e.dataset.grpnb];if(g){e.textContent="Groupe · "+g.nb+" membre"+(g.nb>1?"s":"");e.dataset.fait="1"}})})},1000);
+document.addEventListener("click",function(e){var b=e.target.closest("[data-amiadm]");if(b)sbRpc("admin_ami_demander",{p_u:b.dataset.amiadm}).then(toast).catch(function(x){toast(x.message)})},true)})();</script>
 </body>
 </html>
