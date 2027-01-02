@@ -3314,7 +3314,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     main().innerHTML = '<input type="text" id="amiFind" placeholder="Rechercher un ami"><div>' + (friends.map((f) => {
       var _a;
       const sub = (_a = { acceptee: preview(last[f.ami]), bloquee: "Bloqué" }[f.statut]) != null ? _a : f.recue ? "Veut être ton ami(e)" : "Demande en attente";
-      return `<button class="row" data-ami="row" data-id="${esc(String(f.id))}">${av(f.nom, f.ami)}<span><b>${esc(f.nom || "Ami")}</b><small>${esc(String(sub))}</small></span></button>`;
+      return `<button class="row" data-ami="row" data-id="${esc(String(f.id))}">${av(f.nom, f.ami)}<span><b>${esc(String(f.nom || "Ami").split("\n").filter((l, i, t) => !l.startsWith("Vrai nom : ") || t.length < 3).map((l) => l.replace("Vrai nom : ", "")).join("\n"))}</b><small>${esc(String(sub))}</small></span></button>`;
     }).join("") || '<div class="empty">Aucun ami. Touche + pour en ajouter.</div>') + "</div>";
     $("amiFind").oninput = (e) => main().querySelectorAll(".row").forEach((r) => r.style.display = r.querySelector("b").textContent.toLowerCase().includes(e.target.value.toLowerCase()) ? "" : "none");
   }
@@ -3929,9 +3929,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   window.showProfile = (id) => __async(this, null, function* () {
     try {
       const d = yield sbRpc("ami_fiche", { p_ami: id });
+      let identite = "";
+      try {
+        const f = (yield sbRpc("ami_liste")).find((x) => x.ami === id);
+        identite = String(f && f.nom || "").split("\n").map((l) => `<p>${esc(l)}</p>`).join("");
+        const u = (yield sbRpc("admin_liste")).find((x) => x.id === id);
+        if (u && u.fiche) Object.assign(d, u.fiche, d.photo ? { photo: d.photo } : {});
+      } catch (e) {}
       const el = document.createElement("div");
       el.className = "sheet";
       el.innerHTML = `<div>${photoOK(d.photo) ? `<img class="avatar" src="${d.photo}" alt="">` : ""}
+        ${identite}
         ${FIELDS.slice(1).filter(([k]) => d[k]).map(([k, l]) => `<p><b>${l} :</b> ${esc(String(d[k]))}</p>`).join("") || "<p>Aucune information publique.</p>"}
         <button class="ghost">Fermer</button></div>`;
       el.querySelector("button").onclick = () => el.remove();
@@ -5238,10 +5246,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         return menu();
       }
       if (a === "contact") {
-        yield sbRpc("admin_contacter", { p_user: id });
         el.remove();
         el = null;
-        return toast("Contact ajouté : ouvre la conversation dans Amis.");
+        if (window.lqContact) window.lqContact(id);
+        return;
       }
       if (!(yield demander("Confirmer ?"))) return;
       if (a === "name" || a === "unname") yield sbRpc("admin_nommer", { p_user: id, p_admin: a === "name", p_droits: [...el.querySelectorAll("input[type=checkbox]:checked")].map((x) => x.value) });
@@ -5483,7 +5491,7 @@ var __spreadValues = (a, b) => {
     });
   }
   function visible() {
-    const list = box.filter((m) => (filter.state === "tous" || (filter.state === "signales" ? !!memoire().flags[m.id] : m.traite === (filter.state === "traites"))) && (m.nom + " " + m.texte).toLowerCase().includes(filter.text.toLowerCase()));
+    const list = box.filter((m) => (filter.state === "tous" || (filter.state === "prioritaires" ? !!m.bug : filter.state === "signales" ? !!memoire().flags[m.id] : m.traite === (filter.state === "traites"))) && (m.nom + " " + m.texte).toLowerCase().includes(filter.text.toLowerCase()));
     return list.sort((a, b) => filter.order === "nom" ? a.nom.localeCompare(b.nom) || a.id - b.id : filter.order === "ancien" ? b.id - a.id : a.id - b.id);
   }
   function rows() {
@@ -5493,6 +5501,7 @@ var __spreadValues = (a, b) => {
   function inbox() {
     return __async(this, null, function* () {
       box = yield sbRpc("support_boite");
+      try { const bugs = (yield sbRpc("support_pieces")).filter((p) => p.bug).map((p) => p.id); box.forEach((m) => { m.bug = bugs.includes(m.id); }); } catch (e) {}
       vue = "inbox";
       vu = JSON.stringify(box);
       const select = (k, opts) => `<select data-supf="${k}" style="flex:1;min-width:0">${opts.map(([v, t]) => `<option value="${v}" ${filter[k] === v ? "selected" : ""}>${t}</option>`).join("")}</select>`;
@@ -5500,7 +5509,7 @@ var __spreadValues = (a, b) => {
       screen(
         "Messages des utilisateurs",
         `${n ? n + " · " : ""}${box.filter((m) => !m.traite).length} non traité(s)`,
-        `<div style="display:flex;gap:6px;padding:6px">${select("order", [["recent", "Récents en bas"], ["ancien", "Anciens en bas"], ["nom", "Par utilisateur"]])}${select("state", [["tous", "Tous"], ["attente", "Non traités"], ["traites", "Traités"], ["signales", "Signalés"]])}</div>` + feed(rows()),
+        `<div style="display:flex;gap:6px;padding:6px">${select("order", [["recent", "Récents en bas"], ["ancien", "Anciens en bas"], ["nom", "Par utilisateur"]])}${select("state", [["tous", "Tous"], ["attente", "Non traités"], ["traites", "Traités"], ["signales", "Signalés"], ["prioritaires", "Prioritaires"]])}<button type="button" class="ghost" data-contacts style="width:auto" aria-label="Discussions de contact">📨</button></div>` + feed(rows()),
         `<div class="wa-bar"><input type="text" data-supf="text" placeholder="Rechercher" value="${esc(filter.text)}">${btn("🤖 Assistante", "ai").replace('class="ghost"', 'class="primary" style="width:auto"')}</div>`,
         'data-sup="members" style="cursor:pointer"'
       );
@@ -5661,8 +5670,7 @@ var __spreadValues = (a, b) => {
         yield inbox();
       }
       if (a === "contact") {
-        yield sbRpc("admin_contacter", { p_user: id });
-        toast("Contact ajouté : ouvre la conversation dans Amis.");
+        if (window.lqContact) window.lqContact(id);
       }
     } catch (err) {
       toast(err.message, 4500);
@@ -9598,5 +9606,46 @@ setInterval(function(){var l=document.querySelectorAll("[data-grpnb]:not([data-f
 if(!cache||Date.now()-quand>15000){quand=Date.now();cache=sbRpc("grp_infos").catch(function(){return{}})}
 cache.then(function(i){l.forEach(function(e){var g=i[e.dataset.grpnb];if(g){e.textContent="Groupe · "+g.nb+" membre"+(g.nb>1?"s":"");e.dataset.fait="1"}})})},1000);
 document.addEventListener("click",function(e){var b=e.target.closest("[data-amiadm]");if(b)sbRpc("admin_ami_demander",{p_u:b.dataset.amiadm}).then(toast).catch(function(x){toast(x.message)})},true)})();</script>
+<style>.lq-chef,.lq-chef *{color:#d4a017!important}.lq-second,.lq-second *{color:#e65100!important}
+.lq-chef,.lq-second{text-shadow:0 0 1px rgba(0,0,0,.45)}.lq-chef button *,.lq-chef button,.lq-second button *,.lq-second button{color:inherit}</style>
+<script>(function(){
+var admins=null,quand=0,prevu=false;
+function charger(){if(!window.sbUser||!sbUser()||Date.now()-quand<120000)return;quand=Date.now();
+  sbRpc("admins_couleurs").then(function(r){if(r){admins=r.admins||[];peindre()}}).catch(function(){})}
+function role(t){var m=t.match(/\buser (\d{8,})\b/g);
+  if(!m)return /^\s*admin\s*$/.test(t)?"lq-chef":null;
+  var nums=m.map(function(x){return Number(x.slice(5))});
+  if(nums.some(function(n){return n!==nums[0]}))return null;
+  return nums[0]===0?"lq-chef":admins.indexOf(nums[0])>=0?"lq-second":null}
+function peindre(){
+  prevu=false;if(!admins)return;
+  document.querySelectorAll(".lq-chef,.lq-second").forEach(function(e){e.classList.remove("lq-chef","lq-second")});
+  var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;
+  while((n=w.nextNode())){
+    if(!/user \d{8}|^\s*admin\s*$/.test(n.data))continue;
+    var e=n.parentElement;
+    if(!e||e.closest("script,style,select,textarea,button[data-act=tab]"))continue;
+    if(e.tagName==="SMALL"||e.classList.contains("id-fin")||e.classList.contains("id-nom"))e=e.parentElement;
+    if(!e||e===document.body||e.id==="main"||e.id==="app"||e.textContent.length>2000)continue;
+    var c=role(e.textContent.indexOf("user ")>=0?e.textContent:n.data);
+    if(c)e.classList.add(c)}}
+new MutationObserver(function(){if(!prevu){prevu=true;setTimeout(function(){charger();peindre()},250)}}).observe(document.body,{childList:true,subtree:true,characterData:true});
+setInterval(charger,5000)})();</script>
+<script>(function(){
+var fil=null,actif=null,lu=0;
+function el(t,x,p){var e=document.createElement(t);if(x!=null)e.textContent=x;p.appendChild(e);return e}
+function bouton(p,x,c,f){var b=el("button",x,p);b.type="button";b.className=c;b.onclick=f;return b}
+function ecran(titre){var o=document.getElementById("lqContactEcran");if(o)o.remove();o=document.createElement("div");o.id="lqContactEcran";o.className="sheet enpage";o.style.zIndex=100040;document.body.appendChild(o);var c=el("div",null,o);c.className="card";bouton(c,"‹ Retour","ghost",function(){o.remove()});el("h3",titre,c);return c}
+function err(e){toast(e.message,4500)}
+window.lqContact=function(id){var c=ecran(id?"💬 Discussion avec l’utilisateur":"🛡️ Admin"),liste=el("div",null,c),champ=el("textarea",null,c);champ.placeholder="Ton message";champ.maxLength=1500;
+function voir(){return sbRpc("contact_fil",{p_user:id||null}).then(function(l){liste.textContent="";l.forEach(function(m){var d=el("div",null,liste);d.className="msg "+(m.admin===!!id?"user":"bot");d.style.whiteSpace="pre-wrap";if(m.auteur&&m.admin)el("small",m.auteur.split("\n")[0],d).style.display="block";el("span",m.texte,d);el("small",new Date(m.cree_le).toLocaleString("fr-FR"),d).style.display="block"});if(!l.length)el("p","Aucun message pour le moment.",liste)}).catch(err)}
+bouton(c,"Envoyer","primary",function(){var t=champ.value.trim();if(!t)return;sbRpc("contact_envoyer",{p_user:id||null,p_texte:t}).then(function(){champ.value="";lu=0;voir()}).catch(err)});voir()};
+function discussions(){var c=ecran("📨 Contacter");sbRpc("contact_liste").then(function(l){if(!l.length)el("p","Aucune discussion. Utilise « Contacter » sur un message ou une fiche.",c);l.forEach(function(u){var b=bouton(c,u.nom.split("\n")[0]+" — "+u.texte.slice(0,40),"ghost",function(){window.lqContact(u.id)})})}).catch(err)}
+document.addEventListener("click",function(e){if(e.target.closest("[data-contacts]"))discussions()},true);
+setInterval(function(){var champ=document.getElementById("amiFind");if(!champ||!window.sbUser||!sbUser())return;
+if(Date.now()-lu>30000){lu=Date.now();sbRpc("contact_fil",{p_user:null}).then(function(l){actif=l.length?l[l.length-1]:false}).catch(function(){actif=false})}
+var r=document.getElementById("lqContactLigne");if(!actif){if(r)r.remove();return}
+if(!r){r=document.createElement("button");r.id="lqContactLigne";r.type="button";r.className="row";r.onclick=function(){window.lqContact(null)};champ.parentNode.insertBefore(r,champ.nextSibling)}
+var t="🛡️ Admin — "+actif.texte.slice(0,40);if(r.textContent!==t)r.textContent=t},800)})();</script>
 </body>
 </html>
