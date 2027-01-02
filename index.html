@@ -2739,7 +2739,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       expires_at: Number(p.get("expires_at")),
       user: yield api("/auth/v1/user", null, token)
     });
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(history.state, "", location.pathname);
     toast("Ouvre Profil → Mon compte pour choisir un nouveau mot de passe.", 7e3);
     refresh();
   });
@@ -3095,7 +3095,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   loadRole();
   if (/[?&]code=/.test(location.search)) {
     window.handleAuthRedirect(location.href);
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(history.state, "", location.pathname);
   }
   if (state.route.name === "settings") render();
 })();
@@ -4243,7 +4243,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     return __async(this, null, function* () {
       const m = location.hash.match(/^#lecon=([\w-]+)$/);
       if (!m) return;
-      history.replaceState(null, "", location.pathname + location.search);
+      history.replaceState(history.state, "", location.pathname + location.search);
       try {
         const bytes = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
         const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
@@ -6936,6 +6936,9 @@ IMPORTANT : rédige tout le contenu en ${langue === "en" ? "anglais" : "espagnol
     if (etat.on && fond.paused) regler();
   });
   document.addEventListener("visibilitychange", regler);
+  window.addEventListener("load", regler);
+  regler();
+  [600, 2000, 5000].forEach((d) => setTimeout(() => { if (etat.on && fond.paused) regler(); }, d));
   document.addEventListener("change", (e) => {
     if (e.target.id === "musOn") {
       etat.on = e.target.checked;
@@ -7744,12 +7747,19 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 </script>
 <script>(function() {
   const marquer = () => {
-    var _a;
-    if (!((_a = history.state) == null ? void 0 : _a.mc)) history.pushState({ mc: 1 }, "");
+    for (let n = (history.state && history.state.mc) || 0; n < 5; n++) history.pushState({ mc: n + 1 }, "");
   };
-  ["pointerup", "touchend", "click"].forEach((t) => document.addEventListener(t, marquer, true));
+  ["pointerup", "click"].forEach((t) => document.addEventListener(t, marquer, true));
   const visible = (x) => x.getClientRects().length > 0;
-  const boutonRetour = (zone) => [...zone.querySelectorAll("button")].find((x) => visible(x) && (/^\s*[‹←✕✖×]|Retour|Fermer|Annuler/.test(x.textContent) || /Retour|Fermer/.test(x.getAttribute("aria-label") || "")));
+  const boutonRetour = (zone) => {
+    const boutons = [...zone.querySelectorAll("button")].filter((x) => visible(x) && !/del|kick|leave|retirer|supprim/i.test((x.dataset.act || "") + (x.dataset.gx || "") + (x.dataset.grp || "")) && !(zone.id === "main" && /^\s*[×✕✖]/.test(x.textContent)));
+    // Priorité fixe : Retour, puis Fermer, puis Annuler / Passer / croix
+    for (const re of [/^\s*[‹←]|Retour/, /Fermer/, /Annuler|Passer|^\s*[✕✖×]/]) {
+      const b = boutons.find((x) => re.test(x.textContent) || re.test(x.getAttribute("aria-label") || ""));
+      if (b) return b;
+    }
+    return null;
+  };
   function reculer() {
     var _a;
     const fenetres = [...document.body.children].filter((x) => {
@@ -7759,10 +7769,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }).sort((a, b2) => (Number(getComputedStyle(a).zIndex) || 0) - (Number(getComputedStyle(b2).zIndex) || 0));
     const haut = fenetres.pop();
     if (haut) {
-      (_a = boutonRetour(haut)) == null ? void 0 : _a.click();
+      const sortieFenetre = boutonRetour(haut);
+      if (sortieFenetre) sortieFenetre.click();
+      else if (haut.classList.contains("sheet")) haut.remove();
       return true;
     }
-    const b = boutonRetour(document.getElementById("main"));
+    const b = boutonRetour(document.getElementById("topbar") || document.getElementById("main")) || boutonRetour(document.getElementById("main"));
     if (b) {
       b.click();
       return true;
@@ -7774,10 +7786,13 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     return false;
   }
   let sortie = false;
+  let dernier = 0;
   const retour = () => {
     if (sortie) return;
-    if (reculer()) return marquer();
+    const double = Date.now() - dernier < 350;
+    dernier = Date.now();
     marquer();
+    if (double || reculer()) return;
     const f = document.createElement("div");
     f.className = "sheet";
     f.style.zIndex = 200001;
@@ -7786,7 +7801,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     f.querySelector("[data-oui]").onclick = () => {
       f.remove();
       sortie = true;
-      history.go(-2);
+      history.go(-(((history.state && history.state.mc) || 0) + 1));
       window.close();
       setTimeout(() => toast("Appuie encore sur Retour pour quitter."), 500);
     };
